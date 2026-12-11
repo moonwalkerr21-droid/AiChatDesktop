@@ -1,0 +1,181 @@
+﻿<UserControl x:Class="AiChatDesktop.Views.Controls.ChatFeedControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:AiChatDesktop.Models">
+
+    <ScrollViewer x:Name="MessageScroll" Background="{StaticResource BackgroundBrush}"
+                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+        <ItemsControl ItemsSource="{Binding Messages}" Margin="24">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type models:Message}">
+                    <Border x:Name="MessageBorder" Margin="0,8" Padding="16,12" CornerRadius="12"
+                            HorizontalAlignment="Left" MaxWidth="900" UseLayoutRounding="True">
+                        <StackPanel VerticalAlignment="Center">
+                            <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,0,8">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:Attachment}">
+                                        <Border Background="{StaticResource InputBackgroundBrush}"
+                                                BorderBrush="{StaticResource NeonCyanBrush}" BorderThickness="1"
+                                                CornerRadius="6" Padding="8,4" Margin="0,0,8,4" Cursor="Hand"
+                                                ToolTip="Нажмите, чтобы скачать">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick"
+                                                              Command="{Binding DataContext.SaveAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                            </Border.InputBindings>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="⬇ " Foreground="{StaticResource NeonCyanBrush}" FontSize="14" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding FileName}" Foreground="{StaticResource NeonCyanBrush}" FontSize="14" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <ItemsControl ItemsSource="{Binding Parts}">
+                                <ItemsControl.Style>
+                                    <Style TargetType="ItemsControl">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ItemsControl.Style>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:MessagePart}">
+                                        <Grid>
+                                            <TextBlock x:Name="TextPart" Text="{Binding Content}" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextPrimaryBrush}" FontSize="16" LineHeight="24"
+                                                       HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUser}" Value="True">
+                                                                <Setter Property="TextAlignment" Value="Right"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUser}" Value="False">
+                                                                <Setter Property="TextAlignment" Value="Left"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <Border x:Name="CodeBlock" Background="#1a1c20" CornerRadius="8" BorderBrush="#333" BorderThickness="1" Margin="0,6" Visibility="Collapsed">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                    </Grid.RowDefinitions>
+                                                    <Border Grid.Row="0" Background="#2d2d2d" CornerRadius="8,8,0,0" Padding="12,6">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding Language}" Foreground="#aaa" FontSize="12" VerticalAlignment="Center"/>
+                                                            <Button Content="Копировать" HorizontalAlignment="Right" Style="{StaticResource BaseButtonStyle}" Padding="8,2" FontSize="11"
+                                                                    Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding Content}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ScrollViewer Grid.Row="1" MaxHeight="400" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Margin="12">
+                                                        <TextBlock Text="{Binding Content}" FontFamily="Consolas" Foreground="#d4d4d4" FontSize="14" TextWrapping="NoWrap"/>
+                                                    </ScrollViewer>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsCode}" Value="True">
+                                                <Setter TargetName="TextPart" Property="Visibility" Value="Collapsed"/>
+                                                <Setter TargetName="CodeBlock" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" 
+                                     TextWrapping="Wrap" AcceptsReturn="True"
+                                     Background="#2b2a27" Foreground="{StaticResource TextPrimaryBrush}"
+                                     BorderThickness="0" Padding="8" MinHeight="40" Margin="0,4,0,0"
+                                     VerticalScrollBarVisibility="Auto" FontSize="16">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+
+                            <Grid Margin="0,8,0,0">
+                                <Button Content="✎ Редактировать" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
+                                        Command="{Binding DataContext.StartEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.User}">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <Button Content="Отмена" Padding="8,3" FontSize="12" Margin="0,0,8,0"
+                                            Command="{Binding DataContext.CancelEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource BaseButtonStyle}"/>
+                                    <Button Content="Отправить" Padding="8,3" FontSize="12"
+                                            Command="{Binding DataContext.SubmitEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource AccentButtonStyle}"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.User}">
+                            <Setter TargetName="MessageBorder" Property="Background" Value="{StaticResource InputBackgroundBrush}"/>
+                            <Setter TargetName="MessageBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            <Setter TargetName="MessageBorder" Property="BorderThickness" Value="1"/>
+                            <Setter TargetName="MessageBorder" Property="HorizontalAlignment" Value="Right"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.Assistant}">
+                            <Setter TargetName="MessageBorder" Property="Background" Value="Transparent"/>
+                            <Setter TargetName="MessageBorder" Property="HorizontalAlignment" Value="Stretch"/>
+                            <Setter TargetName="MessageBorder" Property="BorderThickness" Value="0,0,0,1"/>
+                            <Setter TargetName="MessageBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                            <Setter TargetName="MessageBorder" Property="CornerRadius" Value="0"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>

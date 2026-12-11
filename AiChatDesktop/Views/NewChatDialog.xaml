@@ -1,0 +1,48 @@
+﻿<Window x:Class="AiChatDesktop.Views.NewChatDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:AiChatDesktop.Models"
+        Title="Создание нового чата"
+        Width="450" Height="280"
+        Background="{StaticResource BackgroundBrush}"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Провайдер API" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+        <ComboBox Grid.Row="1" ItemsSource="{Binding AvailableProviders}" SelectedItem="{Binding SelectedProvider}" Padding="6,4" Margin="0,0,0,12"/>
+
+        <TextBlock Grid.Row="2" Text="Модель" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+        <ComboBox Grid.Row="3" ItemsSource="{Binding AvailableModels}"
+                  SelectedValuePath="Id" SelectedValue="{Binding SelectedModelId}"
+                  Text="{Binding SelectedModelId, UpdateSourceTrigger=PropertyChanged}"
+                  IsEditable="True" IsTextSearchEnabled="False"
+                  Padding="6,4" Margin="0,0,0,12">
+            <ComboBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type models:ModelInfo}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding DisplayName}" Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding Id, StringFormat=' ({0})'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ComboBox.ItemTemplate>
+        </ComboBox>
+
+        <TextBlock Grid.Row="4" Text="⚠️ Модель фиксируется при создании чата и не может быть изменена. Для смены модели создайте новый чат."
+                   Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Отмена" Command="{Binding CancelCommand}" Style="{StaticResource BaseButtonStyle}" Margin="0,0,8,0" Padding="16,6"/>
+            <Button Content="Создать" Command="{Binding OkCommand}" Style="{StaticResource AccentButtonStyle}" Padding="16,6"/>
+        </StackPanel>
+    </Grid>
+</Window>
