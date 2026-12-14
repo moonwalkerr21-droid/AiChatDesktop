@@ -4,9 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace AiChatDesktop.Models;
 
-/// <summary>
-/// Часть сообщения.
-/// </summary>
 public class MessagePart
 {
     public bool IsCode
@@ -14,22 +11,16 @@ public class MessagePart
         get;
         set;
     }
-
     public string Language
     {
         get;
         set;
     } = string.Empty;
-
     public string Content
     {
         get;
         set;
     } = string.Empty;
-
-    /// <summary>
-    /// Отправлено ли это сообщение пользователем (для выравнивания).
-    /// </summary>
     public bool IsUser
     {
         get;
@@ -37,69 +28,79 @@ public class MessagePart
     }
 }
 
-/// <summary>
-/// Модель сообщения в чате.
-/// </summary>
 public class Message : INotifyPropertyChanged
 {
     private string _text = string.Empty;
+    private string _reasoningText = string.Empty;
+    private bool _isReasoningExpanded;
     private static readonly Regex CodeBlockRegex = new(@"```(\w+)?\s*\n([\s\S]*?)(?:```|$)", RegexOptions.Singleline | RegexOptions.Compiled);
     private List<MessagePart> _parts = new();
-    private bool _isEditing;
 
     public Guid Id
     {
         get;
         set;
     } = Guid.NewGuid();
-
     public Guid ChatId
     {
         get;
         set;
     }
-
     public MessageRole Role
     {
         get;
         set;
     }
-
     public bool IsEditing
     {
-        get => _isEditing;
-        set
-        {
-            if (_isEditing == value)
-            {
-                return;
-            }
-            _isEditing = value;
-            OnPropertyChanged();
-        }
+        get;
+        set;
     }
 
-    /// <summary>
-    /// Текстовое содержимое сообщения.
-    /// </summary>
     public string Text
     {
         get => _text;
         set
         {
-            if (_text == value)
-            {
-                return;
-            }
+            if (_text == value) return;
             _text = value;
             Parts = ParseParts(_text).ToList();
             OnPropertyChanged();
         }
     }
 
-    /// <summary>
-    /// Разбитый на блоки текст..
-    /// </summary>
+    public string ReasoningText
+    {
+        get => _reasoningText;
+        set
+        {
+            if (_reasoningText == value) return;
+
+            bool wasEmpty = string.IsNullOrEmpty(_reasoningText);
+            _reasoningText = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasReasoning));
+
+            if (wasEmpty && !string.IsNullOrEmpty(value))
+            {
+                IsReasoningExpanded = true;
+            }
+        }
+    }
+
+    public bool IsReasoningExpanded
+    {
+        get => _isReasoningExpanded;
+        set
+        {
+            if (_isReasoningExpanded == value) return;
+            _isReasoningExpanded = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool HasReasoning => !string.IsNullOrWhiteSpace(ReasoningText);
+
     public List<MessagePart> Parts
     {
         get => _parts;
@@ -115,7 +116,6 @@ public class Message : INotifyPropertyChanged
         get;
         set;
     } = new();
-
     public DateTime CreatedAt
     {
         get;
@@ -126,10 +126,7 @@ public class Message : INotifyPropertyChanged
 
     private IEnumerable<MessagePart> ParseParts(string text)
     {
-        if (string.IsNullOrEmpty(text))
-        {
-            yield break;
-        }
+        if (string.IsNullOrEmpty(text)) yield break;
 
         bool isUser = Role == MessageRole.User;
         int lastIndex = 0;
@@ -140,10 +137,8 @@ public class Message : INotifyPropertyChanged
             {
                 yield return new MessagePart { IsCode = false, Content = text.Substring(lastIndex, match.Index - lastIndex), IsUser = isUser };
             }
-
             var language = match.Groups[1].Success ? match.Groups[1].Value : "text";
             yield return new MessagePart { IsCode = true, Language = language, Content = match.Groups[2].Value, IsUser = isUser };
-
             lastIndex = match.Index + match.Length;
         }
 

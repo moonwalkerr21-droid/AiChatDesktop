@@ -1,7 +1,5 @@
 {
-  "Provider": 1,
-  "BaseUrl": "https://api.deepseek.com",
-  "ApiKey": "ВАШ_API_КЛЮЧ",
-  "SystemPrompt": "Ты — senior .NET разработчик. Отвечай кратко, по делу и с примерами кода.",
-  "SelectedModel": "deepseek-chat"
+  "BaseUrl": "",
+  "ApiKey": "",
+  "SystemPrompt": ""
 }

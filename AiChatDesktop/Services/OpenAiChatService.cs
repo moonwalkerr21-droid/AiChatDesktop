@@ -13,9 +13,6 @@ using System.Text.Json;
 
 namespace AiChatDesktop.Services;
 
-/// <summary>
-/// Реализация <see cref="IChatCompletionService"/>.
-/// </summary>
 public class OpenAiChatService : IChatCompletionService
 {
     private const string DoneMarker = "[DONE]";
@@ -24,14 +21,17 @@ public class OpenAiChatService : IChatCompletionService
     private readonly ISettingsService _settingsService;
     private readonly ILogger<OpenAiChatService> _logger;
 
-    public OpenAiChatService(HttpClient httpClient, ISettingsService settingsService, ILogger<OpenAiChatService> logger)
+    public OpenAiChatService(
+        HttpClient httpClient,
+        ISettingsService settingsService,
+        ILogger<OpenAiChatService> logger)
     {
         _httpClient = httpClient;
         _settingsService = settingsService;
         _logger = logger;
     }
 
-    public async IAsyncEnumerable<string> StreamMessageAsync(
+    public async IAsyncEnumerable<StreamChunk> StreamMessageAsync(
         IReadOnlyList<Message> messages,
         string model,
         string? systemPrompt,
@@ -53,29 +53,21 @@ public class OpenAiChatService : IChatCompletionService
                 yield break;
             }
 
-            var text = TryExtractTextDelta(streamEvent);
-            if (text is not null)
+            var chunk = TryExtractChunk(streamEvent);
+            if (chunk is not null)
             {
-                yield return text;
+                yield return chunk;
             }
         }
     }
 
     private static OpenAiRequest BuildRequest(IReadOnlyList<Message> messages, string model, string? systemPrompt)
     {
-        var request = new OpenAiRequest
-        {
-            Model = model,
-            Stream = true
-        };
+        var request = new OpenAiRequest { Model = model, Stream = true };
 
         if (!string.IsNullOrWhiteSpace(systemPrompt))
         {
-            request.Messages.Add(new OpenAiMessage
-            {
-                Role = "system",
-                Content = systemPrompt
-            });
+            request.Messages.Add(new OpenAiMessage { Role = "system", Content = systemPrompt });
         }
 
         foreach (var message in messages)
@@ -87,34 +79,30 @@ public class OpenAiChatService : IChatCompletionService
                 Content = content
             });
         }
-
         return request;
     }
 
     private static string BuildContentText(Message message)
     {
         var builder = new StringBuilder();
-
         foreach (var attachment in message.Attachments)
         {
             builder.AppendLine($"<file name=\"{attachment.FileName}\">");
             builder.AppendLine(attachment.Content);
-            builder.AppendLine("</file>");
-            builder.AppendLine();
+            builder.AppendLine("</file>\n");
         }
-
         if (!string.IsNullOrWhiteSpace(message.Text))
         {
             builder.AppendLine("Текст сообщения пользователя:");
             builder.Append(message.Text);
         }
-
         return builder.ToString();
     }
 
     private static string BuildUrl(string baseUrl)
     {
-        return baseUrl.TrimEnd('/') + ApiConstants.OpenAiChatPath;
+        var url = string.IsNullOrWhiteSpace(baseUrl) ? ApiConstants.DefaultOpenAiUrl : baseUrl;
+        return url.TrimEnd('/') + ApiConstants.OpenAiChatPath;
     }
 
     private static HttpRequestMessage CreateHttpRequest(string url, string apiKey, OpenAiRequest body)
@@ -122,7 +110,6 @@ public class OpenAiChatService : IChatCompletionService
         var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Add(ApiConstants.OpenAiHeaderAuthorization, ApiConstants.OpenAiBearerPrefix + apiKey);
         request.Content = JsonContent.Create(body);
-
         return request;
     }
 
@@ -140,13 +127,10 @@ public class OpenAiChatService : IChatCompletionService
 
         var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         _logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
-
-        throw new ApiException(
-            $"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
-            (int)response.StatusCode);
+        throw new ApiException($"API вернул ошибку {(int)response.StatusCode}: {errorBody}", (int)response.StatusCode);
     }
 
-    private static string? TryExtractTextDelta(StreamEvent streamEvent)
+    private static StreamChunk? TryExtractChunk(StreamEvent streamEvent)
     {
         if (string.IsNullOrWhiteSpace(streamEvent.Data))
         {
@@ -160,17 +144,21 @@ public class OpenAiChatService : IChatCompletionService
             {
                 var delta = chunk.Choices[0].Delta;
 
-                if (!string.IsNullOrEmpty(delta.Content))
-                {
-                    return delta.Content;
-                }
-
                 if (!string.IsNullOrEmpty(delta.ReasoningContent))
                 {
-                    return delta.ReasoningContent;
+                    return new StreamChunk { Type = StreamChunkType.Reasoning, Text = delta.ReasoningContent };
+                }
+
+                if (!string.IsNullOrEmpty(delta.Reasoning))
+                {
+                    return new StreamChunk { Type = StreamChunkType.Reasoning, Text = delta.Reasoning };
+                }
+
+                if (!string.IsNullOrEmpty(delta.Content))
+                {
+                    return new StreamChunk { Type = StreamChunkType.Content, Text = delta.Content };
                 }
             }
-
             return null;
         }
         catch (JsonException)

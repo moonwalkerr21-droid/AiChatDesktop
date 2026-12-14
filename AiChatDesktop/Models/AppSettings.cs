@@ -1,6 +1,4 @@
-﻿using AiChatDesktop.Models.Enums;
-
-namespace AiChatDesktop.Models;
+﻿namespace AiChatDesktop.Models;
 
 /// <summary>
 /// Настройки приложения.
@@ -8,47 +6,29 @@ namespace AiChatDesktop.Models;
 public class AppSettings
 {
     /// <summary>
-    /// Выбранный тип провайдера API.
+    /// Базовый URL API-шлюза.
     /// </summary>
-    public ProviderType Provider 
-    { 
-        get; 
-        set; 
-    } = ProviderType.OpenAiCompatible;
-
-    /// <summary>
-    /// Базовый URL API-шлюза. По умолчанию DeepSeek.
-    /// </summary>
-    public string BaseUrl 
-    { 
-        get; 
-        set; 
-    } = ApiConstants.DefaultOpenAiUrl;
+    public string BaseUrl
+    {
+        get;
+        set;
+    } = string.Empty;
 
     /// <summary>
     /// API-ключ для доступа к шлюзу.
     /// </summary>
-    public string ApiKey 
-    { 
-        get; 
-        set; 
+    public string ApiKey
+    {
+        get;
+        set;
     } = string.Empty;
 
     /// <summary>
     /// Системный промпт, передаваемый в каждом запросе.
     /// </summary>
-    public string SystemPrompt 
-    { 
-        get; 
-        set; 
+    public string SystemPrompt
+    {
+        get;
+        set;
     } = string.Empty;
-
-    /// <summary>
-    /// Технический идентификатор выбранной модели.
-    /// </summary>
-    public string SelectedModel 
-    { 
-        get; 
-        set; 
-    } = ApiConstants.DefaultOpenAiModel;
 }

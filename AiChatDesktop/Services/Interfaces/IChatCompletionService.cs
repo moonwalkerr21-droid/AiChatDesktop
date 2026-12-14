@@ -15,7 +15,7 @@ public interface IChatCompletionService
     /// <param name="systemPrompt">Системный промпт.</param>
     /// <param name="cancellationToken">Токен отмены генерации.</param>
     /// <returns>Асинхронная последовательность текстовых фрагментов ответа.</returns>
-    IAsyncEnumerable<string> StreamMessageAsync(
+    IAsyncEnumerable<StreamChunk> StreamMessageAsync(
         IReadOnlyList<Message> messages,
         string model,
         string? systemPrompt,

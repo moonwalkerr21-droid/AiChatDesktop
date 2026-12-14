@@ -8,7 +8,7 @@
     </UserControl.Resources>
 
     <Border Background="{StaticResource BackgroundBrush}" Padding="24,16">
-        <Grid AllowDrop="True" PreviewDragOver="OnPreviewDragOver" PreviewDragLeave="OnPreviewDragLeave" PreviewDrop="OnPreviewDrop">  
+        <Grid AllowDrop="True" PreviewDragOver="OnPreviewDragOver" PreviewDragLeave="OnPreviewDragLeave" PreviewDrop="OnPreviewDrop">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -34,7 +34,7 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Attachments}">
+                    <ItemsControl Grid.Row="0" ItemsSource="{Binding Attachments}" Margin="0,0,0,8">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel/>
@@ -95,21 +95,33 @@
                     <TextBlock Text="{Binding CurrentModelDisplay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="14"/>
                 </StackPanel>
 
-                <Grid Grid.Column="1">
-                    <Button Content="Отмена" Command="{Binding CancelCommand}" Style="{StaticResource BaseButtonStyle}" Padding="16,8" FontSize="14"
-                            Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
-                    <Button Content="Отправить" Command="{Binding SendCommand}" Padding="16,8" FontSize="14">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsGenerating}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+
+                    <Button Click="AttachFile_Click" 
+                            Style="{StaticResource BaseButtonStyle}" 
+                            Padding="12,8" 
+                            FontSize="16" 
+                            Margin="0,0,8,0" 
+                            ToolTip="Прикрепить файл">
+                        <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"/>
                     </Button>
-                </Grid>
+
+                    <Grid>
+                        <Button Content="Отмена" Command="{Binding CancelCommand}" Style="{StaticResource BaseButtonStyle}" Padding="16,8" FontSize="14"
+                                Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
+                        <Button Content="Отправить" Command="{Binding SendCommand}" Padding="16,8" FontSize="14">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsGenerating}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                </StackPanel>
             </Grid>
 
             <Border x:Name="DropOverlay" Grid.RowSpan="3" Background="#CC0B0C10" CornerRadius="16" Visibility="Collapsed" IsHitTestVisible="False">

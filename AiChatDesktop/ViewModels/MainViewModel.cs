@@ -86,26 +86,23 @@ public partial class MainViewModel : ObservableObject
 
     public void CreateChatWithModel(ProviderType provider, string modelId)
     {
-        var chat = new Chat 
-        { 
-            Provider = provider, 
-            ModelId = modelId 
+        var chat = new Chat
+        {
+            Provider = provider,
+            ModelId = modelId
         };
-        try 
-        { 
-            _storage.SaveChat(chat); 
-        }
-        catch (StorageException ex) 
-        { 
-            ErrorMessage = ex.Message; 
-            return; 
-        }
-        Sidebar.AddChat(chat);
 
-        var s = _settingsService.Load();
-        s.Provider = provider;
-        s.SelectedModel = modelId;
-        _settingsService.Save(s);
+        try
+        {
+            _storage.SaveChat(chat);
+        }
+        catch (StorageException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+
+        Sidebar.AddChat(chat);
     }
 
     private void SelectFirstChatIfAny()
@@ -357,9 +354,17 @@ public partial class MainViewModel : ObservableObject
         var settings = _settingsService.Load();
         var chatService = _chatServiceFactory.GetService(_currentChat!.Provider);
         var stream = chatService.StreamMessageAsync(_currentChat.Messages, _currentChat.ModelId, settings.SystemPrompt, token);
-        await foreach (var delta in stream.WithCancellation(token))
+
+        await foreach (var chunk in stream.WithCancellation(token))
         {
-            assistantMessage.Text += delta;
+            if (chunk.Type == StreamChunkType.Reasoning)
+            {
+                assistantMessage.ReasoningText += chunk.Text;
+            }
+            else
+            {
+                assistantMessage.Text += chunk.Text;
+            }
         }
     }
 
