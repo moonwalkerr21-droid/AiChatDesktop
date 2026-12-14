@@ -1,5 +1,6 @@
 ﻿using AiChatDesktop.Models;
 using AiChatDesktop.ViewModels;
+using Microsoft.Win32;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -30,35 +31,22 @@ public partial class PromptInputControl : UserControl
         {
             e.Effects = DragDropEffects.Copy;
             DropOverlay.Visibility = Visibility.Visible;
-            e.Handled = true;         
         }
         else
         {
             e.Effects = DragDropEffects.None;
-            DropOverlay.Visibility = Visibility.Collapsed;
         }
+        e.Handled = true;
     }
 
     private void OnPreviewDragLeave(object sender, DragEventArgs e)
     {
-        if (sender is FrameworkElement fe)
-        {
-            var p = e.GetPosition(fe);
-            if (p.X < 0 || p.Y < 0 || p.X > fe.ActualWidth || p.Y > fe.ActualHeight)
-            {
-                DropOverlay.Visibility = Visibility.Collapsed;
-            }
-        }
+        DropOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void OnPreviewDrop(object sender, DragEventArgs e)
     {
         DropOverlay.Visibility = Visibility.Collapsed;
-
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
-        {
-            return;
-        }
 
         if (DataContext is not PromptInputViewModel vm)
         {
@@ -79,6 +67,36 @@ public partial class PromptInputControl : UserControl
             }
         }
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// Открывает диалоговое окно для выбора файлов для прикрепления.
+    /// </summary>
+    private void AttachFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PromptInputViewModel vm)
+        {
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Multiselect = true,
+            Filter = "Файлы кода|*.cs;*.py;*.js;*.json;*.sql;*.txt;*.xaml;*.xml;*.md;*.html;*.css|Все файлы (*.*)|*.*",
+            Title = "Выберите файлы для прикрепления"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            foreach (var filePath in dialog.FileNames)
+            {
+                var att = TryCreateAttachment(filePath);
+                if (att != null)
+                {
+                    vm.AttachFileCommand.Execute(att);
+                }
+            }
+        }
     }
 
     private static Attachment? TryCreateAttachment(string filePath)
