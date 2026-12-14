@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:AiChatDesktop.Models"
         Title="Создание нового чата"
-        Width="450" Height="280"
+        Width="450" Height="320"
         Background="{StaticResource BackgroundBrush}"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
@@ -22,10 +22,13 @@
         <ComboBox Grid.Row="1" ItemsSource="{Binding AvailableProviders}" SelectedItem="{Binding SelectedProvider}" Padding="6,4" Margin="0,0,0,12"/>
 
         <TextBlock Grid.Row="2" Text="Модель" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,4"/>
+
         <ComboBox Grid.Row="3" ItemsSource="{Binding AvailableModels}"
-                  SelectedValuePath="Id" SelectedValue="{Binding SelectedModelId}"
+                  SelectedItem="{Binding SelectedModel}"
                   Text="{Binding SelectedModelId, UpdateSourceTrigger=PropertyChanged}"
-                  IsEditable="True" IsTextSearchEnabled="False"
+                  IsEditable="True" 
+                  IsTextSearchEnabled="False"
+                  TextSearch.TextPath="Id"
                   Padding="6,4" Margin="0,0,0,12">
             <ComboBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type models:ModelInfo}">

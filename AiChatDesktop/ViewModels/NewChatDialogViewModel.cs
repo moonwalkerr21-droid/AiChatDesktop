@@ -11,15 +11,26 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class NewChatDialogViewModel : ObservableObject
 {
-    public IReadOnlyList<ProviderType> AvailableProviders { get; } = new[]
+    public IReadOnlyList<ProviderType> AvailableProviders
+    {
+        get;
+    } = new[]
     {
         ProviderType.OpenAiCompatible,
         ProviderType.Anthropic
     };
 
-    [ObservableProperty] private ProviderType _selectedProvider;
-    [ObservableProperty] private IReadOnlyList<ModelInfo> _availableModels = new List<ModelInfo>();
-    [ObservableProperty] private string _selectedModelId = string.Empty;
+    [ObservableProperty]
+    private ProviderType _selectedProvider;
+
+    [ObservableProperty]
+    private IReadOnlyList<ModelInfo> _availableModels = new List<ModelInfo>();
+
+    [ObservableProperty]
+    private ModelInfo? _selectedModel;
+
+    [ObservableProperty]
+    private string _selectedModelId = string.Empty;
 
     public event EventHandler<bool>? DialogResultRequested;
 
@@ -28,10 +39,13 @@ public partial class NewChatDialogViewModel : ObservableObject
         var settings = settingsService.Load();
         _selectedProvider = settings.Provider;
         UpdateAvailableModels();
+
         _selectedModelId = !string.IsNullOrWhiteSpace(settings.SelectedModel)
             && AvailableModels.Any(m => m.Id == settings.SelectedModel)
             ? settings.SelectedModel
             : AvailableModels.FirstOrDefault()?.Id ?? string.Empty;
+
+        _selectedModel = AvailableModels.FirstOrDefault(m => m.Id == _selectedModelId);
     }
 
     private void UpdateAvailableModels()
@@ -42,9 +56,34 @@ public partial class NewChatDialogViewModel : ObservableObject
     partial void OnSelectedProviderChanged(ProviderType value)
     {
         UpdateAvailableModels();
+
         if (!AvailableModels.Any(m => m.Id == SelectedModelId))
         {
-            SelectedModelId = AvailableModels.FirstOrDefault()?.Id ?? string.Empty;
+            SelectedModel = AvailableModels.FirstOrDefault();
+            SelectedModelId = SelectedModel?.Id ?? string.Empty;
+        }
+    }
+
+    partial void OnSelectedModelChanged(ModelInfo? value)
+    {
+        if (value != null)
+        {
+            SelectedModelId = value.Id;
+        }
+    }
+
+    partial void OnSelectedModelIdChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            SelectedModel = null;
+            return;
+        }
+
+        var match = AvailableModels.FirstOrDefault(m => m.Id == value);
+        if (match != null && SelectedModel != match)
+        {
+            SelectedModel = match;
         }
     }
 
