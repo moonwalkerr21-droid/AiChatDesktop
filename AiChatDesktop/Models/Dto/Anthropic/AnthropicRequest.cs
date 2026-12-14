@@ -1,15 +1,13 @@
-﻿using System.Text.Json.Serialization;
+﻿using AiChatDesktop.Models.Dto.Anthropic;
+using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models.Dto.Anthropic;
+namespace AiChatDesktop.Models.Dto;
 
 /// <summary>
 /// Тело запроса к Anthropic Messages API.
 /// </summary>
 public class AnthropicRequest
 {
-    /// <summary>
-    /// Технический идентификатор модели.
-    /// </summary>
     [JsonPropertyName("model")]
     public string Model
     {
@@ -17,9 +15,6 @@ public class AnthropicRequest
         set;
     } = string.Empty;
 
-    /// <summary>
-    /// Максимальное количество токенов в ответе.
-    /// </summary>
     [JsonPropertyName("max_tokens")]
     public int MaxTokens
     {
@@ -27,9 +22,6 @@ public class AnthropicRequest
         set;
     } = 8192;
 
-    /// <summary>
-    /// Системный промпт.
-    /// </summary>
     [JsonPropertyName("system")]
     public string? System
     {
@@ -37,9 +29,6 @@ public class AnthropicRequest
         set;
     }
 
-    /// <summary>
-    /// Список сообщений диалога.
-    /// </summary>
     [JsonPropertyName("messages")]
     public List<AnthropicMessage> Messages
     {
@@ -47,13 +36,71 @@ public class AnthropicRequest
         set;
     } = new();
 
-    /// <summary>
-    /// Признак потоковой передачи.
-    /// </summary>
     [JsonPropertyName("stream")]
     public bool Stream
     {
         get;
         set;
     } = true;
+
+    /// <summary>
+    /// Настройки расширенного мышления.
+    /// </summary>
+    [JsonPropertyName("thinking")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnthropicThinking? Thinking
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    /// Настройки вывода (используется для адаптивного мышления в оригинальном API Anthropic).
+    /// </summary>
+    [JsonPropertyName("output_config")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnthropicOutputConfig? OutputConfig
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    /// Уровень усилий рассуждения (используется шлюзом ProxyAPI для универсальной настройки).
+    /// </summary>
+    [JsonPropertyName("reasoning_effort")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReasoningEffort
+    {
+        get;
+        set;
+    }
+}
+
+public class AnthropicThinking
+{
+    [JsonPropertyName("type")]
+    public string Type
+    {
+        get;
+        set;
+    } = "enabled";
+
+    [JsonPropertyName("budget_tokens")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BudgetTokens
+    {
+        get;
+        set;
+    } = 4096;
+}
+
+public class AnthropicOutputConfig
+{
+    [JsonPropertyName("effort")]
+    public string Effort
+    {
+        get;
+        set;
+    } = "medium";
 }

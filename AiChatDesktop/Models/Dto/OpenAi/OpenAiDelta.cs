@@ -11,29 +11,39 @@ public class OpenAiDelta
     /// Текстовая часть ответа.
     /// </summary>
     [JsonPropertyName("content")]
-    public string? Content 
-    { 
-        get; 
-        set; 
+    public string? Content
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    /// Размышления модели (оригинальное поле DeepSeek).
+    /// </summary>
+    [JsonPropertyName("reasoning_content")]
+    public string? ReasoningContent
+    {
+        get;
+        set;
     }
 
     /// <summary>
     /// Размышления модели.
     /// </summary>
-    [JsonPropertyName("reasoning_content")]
-    public string? ReasoningContent 
-    { 
-        get; 
-        set; 
+    [JsonPropertyName("reasoning")]
+    public string? Reasoning
+    {
+        get;
+        set;
     }
 
     /// <summary>
-    /// Роль.
+    /// Роль отправителя.
     /// </summary>
     [JsonPropertyName("role")]
-    public string? Role 
-    { 
-        get; 
-        set; 
+    public string? Role
+    {
+        get;
+        set;
     }
 }

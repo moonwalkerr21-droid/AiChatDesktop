@@ -354,9 +354,17 @@ public partial class MainViewModel : ObservableObject
         var settings = _settingsService.Load();
         var chatService = _chatServiceFactory.GetService(_currentChat!.Provider);
         var stream = chatService.StreamMessageAsync(_currentChat.Messages, _currentChat.ModelId, settings.SystemPrompt, token);
-        await foreach (var delta in stream.WithCancellation(token))
+
+        await foreach (var chunk in stream.WithCancellation(token))
         {
-            assistantMessage.Text += delta;
+            if (chunk.Type == StreamChunkType.Reasoning)
+            {
+                assistantMessage.ReasoningText += chunk.Text;
+            }
+            else
+            {
+                assistantMessage.Text += chunk.Text;
+            }
         }
     }
 
