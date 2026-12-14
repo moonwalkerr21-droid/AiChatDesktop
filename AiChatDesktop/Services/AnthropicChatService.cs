@@ -32,7 +32,7 @@ public class AnthropicChatService : IChatCompletionService
     private readonly ILogger<AnthropicChatService> _logger;
 
     /// <summary>
-    /// Инициализирует экземпляр типа <see cref="AnthropicChatService"/>.
+    /// Создает сервис с зависимостями.
     /// </summary>
     public AnthropicChatService(
         HttpClient httpClient,
@@ -70,10 +70,7 @@ public class AnthropicChatService : IChatCompletionService
         }
     }
 
-    private static AnthropicRequest BuildRequest(
-        IReadOnlyList<Message> messages,
-        string model,
-        string? systemPrompt)
+    private static AnthropicRequest BuildRequest(IReadOnlyList<Message> messages, string model, string? systemPrompt)
     {
         var request = new AnthropicRequest
         {
@@ -120,7 +117,8 @@ public class AnthropicChatService : IChatCompletionService
 
     private static string BuildUrl(string baseUrl)
     {
-        return baseUrl.TrimEnd('/') + ApiConstants.AnthropicMessagesPath;
+        var url = string.IsNullOrWhiteSpace(baseUrl) ? ApiConstants.DefaultAnthropicUrl : baseUrl;
+        return url.TrimEnd('/') + ApiConstants.AnthropicMessagesPath;
     }
 
     private static HttpRequestMessage CreateHttpRequest(string url, string apiKey, AnthropicRequest body)
@@ -134,9 +132,7 @@ public class AnthropicChatService : IChatCompletionService
         return request;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var response = await _httpClient.SendAsync(
             request,
@@ -164,7 +160,6 @@ public class AnthropicChatService : IChatCompletionService
         }
 
         using var document = JsonDocument.Parse(streamEvent.Data);
-
         if (!document.RootElement.TryGetProperty("delta", out var delta))
         {
             return null;

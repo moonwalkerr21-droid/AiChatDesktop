@@ -17,6 +17,10 @@ public static class ApiConstants
     public const string OpenAiBearerPrefix = "Bearer ";
     public const string OpenAiChatPath = "/v1/chat/completions";
 
+    public const string DefaultAnthropicUrl = "https://proxyapi.ru";
+
     public const string DefaultOpenAiUrl = "https://api.deepseek.com";
+
+    public const string DefaultAnthropicModel = "claude-sonnet-4-5";
     public const string DefaultOpenAiModel = "deepseek-chat";
 }

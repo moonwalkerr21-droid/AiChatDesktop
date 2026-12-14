@@ -86,26 +86,23 @@ public partial class MainViewModel : ObservableObject
 
     public void CreateChatWithModel(ProviderType provider, string modelId)
     {
-        var chat = new Chat 
-        { 
-            Provider = provider, 
-            ModelId = modelId 
+        var chat = new Chat
+        {
+            Provider = provider,
+            ModelId = modelId
         };
-        try 
-        { 
-            _storage.SaveChat(chat); 
-        }
-        catch (StorageException ex) 
-        { 
-            ErrorMessage = ex.Message; 
-            return; 
-        }
-        Sidebar.AddChat(chat);
 
-        var s = _settingsService.Load();
-        s.Provider = provider;
-        s.SelectedModel = modelId;
-        _settingsService.Save(s);
+        try
+        {
+            _storage.SaveChat(chat);
+        }
+        catch (StorageException ex)
+        {
+            ErrorMessage = ex.Message;
+            return;
+        }
+
+        Sidebar.AddChat(chat);
     }
 
     private void SelectFirstChatIfAny()

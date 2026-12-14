@@ -34,18 +34,12 @@ public partial class NewChatDialogViewModel : ObservableObject
 
     public event EventHandler<bool>? DialogResultRequested;
 
-    public NewChatDialogViewModel(ISettingsService settingsService)
+    public NewChatDialogViewModel()
     {
-        var settings = settingsService.Load();
-        _selectedProvider = settings.Provider;
+        _selectedProvider = ProviderType.OpenAiCompatible;
         UpdateAvailableModels();
-
-        _selectedModelId = !string.IsNullOrWhiteSpace(settings.SelectedModel)
-            && AvailableModels.Any(m => m.Id == settings.SelectedModel)
-            ? settings.SelectedModel
-            : AvailableModels.FirstOrDefault()?.Id ?? string.Empty;
-
-        _selectedModel = AvailableModels.FirstOrDefault(m => m.Id == _selectedModelId);
+        _selectedModel = AvailableModels.FirstOrDefault();
+        _selectedModelId = _selectedModel?.Id ?? string.Empty;
     }
 
     private void UpdateAvailableModels()

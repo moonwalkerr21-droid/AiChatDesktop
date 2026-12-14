@@ -24,13 +24,20 @@ public class OpenAiChatService : IChatCompletionService
     private readonly ISettingsService _settingsService;
     private readonly ILogger<OpenAiChatService> _logger;
 
-    public OpenAiChatService(HttpClient httpClient, ISettingsService settingsService, ILogger<OpenAiChatService> logger)
+    /// <summary>
+    /// Инициализирует экземпляр типа <see cref="OpenAiChatService"/>.
+    /// </summary>
+    public OpenAiChatService(
+        HttpClient httpClient,
+        ISettingsService settingsService,
+        ILogger<OpenAiChatService> logger)
     {
         _httpClient = httpClient;
         _settingsService = settingsService;
         _logger = logger;
     }
 
+    /// <inheritdoc />
     public async IAsyncEnumerable<string> StreamMessageAsync(
         IReadOnlyList<Message> messages,
         string model,
@@ -114,7 +121,8 @@ public class OpenAiChatService : IChatCompletionService
 
     private static string BuildUrl(string baseUrl)
     {
-        return baseUrl.TrimEnd('/') + ApiConstants.OpenAiChatPath;
+        var url = string.IsNullOrWhiteSpace(baseUrl) ? ApiConstants.DefaultOpenAiUrl : baseUrl;
+        return url.TrimEnd('/') + ApiConstants.OpenAiChatPath;
     }
 
     private static HttpRequestMessage CreateHttpRequest(string url, string apiKey, OpenAiRequest body)

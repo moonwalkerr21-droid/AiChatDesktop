@@ -10,21 +10,7 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class SettingsViewModel : ObservableObject
 {
-    private const string DefaultAnthropicUrl = "https://proxyapi.ru";
-    private const string DefaultOpenAiUrl = "https://api.deepseek.com";
-
     private readonly ISettingsService _settingsService;
-
-    /// <summary>
-    /// Список доступных провайдеров для ComboBox.
-    /// </summary>
-    public IReadOnlyList<ProviderType> AvailableProviders
-    {
-        get;
-    } = new List<ProviderType> { ProviderType.Anthropic, ProviderType.OpenAiCompatible };
-
-    [ObservableProperty]
-    private ProviderType _selectedProvider;
 
     [ObservableProperty]
     private string _baseUrl = string.Empty;
@@ -49,9 +35,8 @@ public partial class SettingsViewModel : ObservableObject
     public event EventHandler? Cancelled;
 
     /// <summary>
-    /// Инициализирует экземпляр типа <see cref="SettingsViewModel"/>.
+    /// Создает ViewModel и загружает текущие настройки.
     /// </summary>
-    /// <param name="settingsService">Сервис настроек приложения.</param>
     public SettingsViewModel(ISettingsService settingsService)
     {
         _settingsService = settingsService;
@@ -61,20 +46,9 @@ public partial class SettingsViewModel : ObservableObject
     private void Load()
     {
         var settings = _settingsService.Load();
-        SelectedProvider = settings.Provider;
         BaseUrl = settings.BaseUrl;
         ApiKey = settings.ApiKey;
         SystemPrompt = settings.SystemPrompt;
-    }
-
-    partial void OnSelectedProviderChanged(ProviderType value)
-    {
-        if (string.IsNullOrWhiteSpace(BaseUrl) ||
-            BaseUrl == DefaultAnthropicUrl ||
-            BaseUrl == DefaultOpenAiUrl)
-        {
-            BaseUrl = value == ProviderType.Anthropic ? DefaultAnthropicUrl : DefaultOpenAiUrl;
-        }
     }
 
     [RelayCommand]
@@ -95,7 +69,6 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var settings = _settingsService.Load();
-            settings.Provider = SelectedProvider;
             settings.BaseUrl = BaseUrl.Trim();
             settings.ApiKey = ApiKey.Trim();
             settings.SystemPrompt = SystemPrompt;
