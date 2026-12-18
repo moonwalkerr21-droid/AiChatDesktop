@@ -38,9 +38,8 @@ public partial class MarkdownViewControl : UserControl
 
 	private const double FontSizeForMeasure = 16.0;
 	private const double MaxContentWidth = 868.0;
-	private const double ExtraWidthForGlyphs = 8.0;
+	private const double ExtraWidthForGlyphs = 32.0;
 
-	// Палитра под тёмную тему
 	private static readonly Brush TextBrush = new SolidColorBrush(Color.FromRgb(0xE2, 0xE4, 0xE9));
 	private static readonly Brush CodeTextBrush = new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD4));
 	private static readonly Brush CodeBackgroundBrush = new SolidColorBrush(Color.FromRgb(0x1A, 0x1C, 0x20));
@@ -117,6 +116,8 @@ public partial class MarkdownViewControl : UserControl
 		document.FontSize = 16;
 		document.Foreground = TextBrush;
 		document.PagePadding = new Thickness(0);
+		document.PageWidth = double.NaN;
+		document.ColumnWidth = double.NaN;
 		document.TextAlignment = IsUser ? TextAlignment.Right : TextAlignment.Left;
 
 		ApplyDarkTheme(document);
@@ -173,6 +174,9 @@ public partial class MarkdownViewControl : UserControl
 	private static void ApplyParagraph(Paragraph p)
 	{
 		bool isCodeBlock = p.Background != null || IsCodeFont(p.FontFamily);
+
+		var bottomMargin = p.Margin.Bottom;
+		p.Margin = new Thickness(0, 0, 0, bottomMargin);
 
 		if (isCodeBlock && p.FontSize < 17)
 		{
@@ -311,6 +315,7 @@ public partial class MarkdownViewControl : UserControl
 
 	/// <summary>
 	/// Подгоняет ширину RichTextBox под содержимое для сообщений пользователя.
+	/// Для ответов ассистента ширина не задаётся — они растягиваются на всю доступную.
 	/// </summary>
 	private void UpdateSize()
 	{

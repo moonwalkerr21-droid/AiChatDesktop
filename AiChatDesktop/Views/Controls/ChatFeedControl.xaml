@@ -45,7 +45,7 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type models:Message}">
                     <Border x:Name="MessageBorder" Margin="0,8" Padding="16,12" CornerRadius="12"
-                            HorizontalAlignment="Left" MaxWidth="900" UseLayoutRounding="True">
+                            HorizontalAlignment="Left" UseLayoutRounding="True">
                         <StackPanel VerticalAlignment="Center">
 
                             <StackPanel x:Name="ReasoningPanel" Margin="0,0,0,8" Visibility="Collapsed">
