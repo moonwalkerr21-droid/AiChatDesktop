@@ -11,52 +11,76 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class ChatFeedViewModel : ObservableObject
 {
-    public ObservableCollection<Message> Messages
-    {
-        get;
-    } = new();
+	/// <summary>
+	/// Коллекция сообщений текущего чата.
+	/// </summary>
+	public ObservableCollection<Message> Messages
+	{
+		get;
+	} = new();
 
-    public event EventHandler<Message>? OpenCodePanelRequested;
+	/// <summary>
+	/// Событие запроса открытия блока кода в правой панели.
+	/// </summary>
+	public event EventHandler<Message>? OpenCodePanelRequested;
 
-    public void LoadChat(Chat chat)
-    {
-        Messages.Clear();
-        foreach (var message in chat.Messages)
-        {
-            Messages.Add(message);
-        }
-    }
+	/// <summary>
+	/// Загружает сообщения выбранного чата.
+	/// </summary>
+	public void LoadChat(Chat chat)
+	{
+		Messages.Clear();
+		foreach (var message in chat.Messages)
+		{
+			Messages.Add(message);
+		}
+	}
 
-    public void Clear()
-    {
-        Messages.Clear();
-    }
+	/// <summary>
+	/// Очищает ленту сообщений.
+	/// </summary>
+	public void Clear()
+	{
+		Messages.Clear();
+	}
 
-    [RelayCommand]
-    private void OpenCodePanel(Message? message)
-    {
-        if (message is null || string.IsNullOrWhiteSpace(message.Text))
-        {
-            return;
-        }
-        OpenCodePanelRequested?.Invoke(this, message);
-    }
+	/// <summary>
+	/// Копирует переданный код в буфер обмена.
+	/// </summary>
+	[RelayCommand]
+	private void CopyCode(string? text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return;
+		}
 
-    /// <summary>
-    /// Копирует переданный текст (код) в буфер обмена.
-    /// </summary>
-    [RelayCommand]
-    private void CopyCode(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return;
-        }
+		try
+		{
+			Clipboard.SetText(text);
+		}
+		catch
+		{
+		}
+	}
 
-        try
-        {
-            Clipboard.SetText(text);
-        }
-        catch {}
-    }
+	/// <summary>
+	/// Копирует полный markdown-текст сообщения в буфер обмена.
+	/// </summary>
+	[RelayCommand]
+	private void CopyMessage(Message? message)
+	{
+		if (message == null || string.IsNullOrEmpty(message.Text))
+		{
+			return;
+		}
+
+		try
+		{
+			Clipboard.SetText(message.Text);
+		}
+		catch
+		{
+		}
+	}
 }

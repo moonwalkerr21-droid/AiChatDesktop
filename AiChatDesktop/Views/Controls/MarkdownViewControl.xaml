@@ -1,0 +1,22 @@
+﻿<UserControl x:Class="AiChatDesktop.Views.Controls.MarkdownViewControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <RichTextBox x:Name="RichBox"
+                 IsReadOnly="True"
+                 IsDocumentEnabled="True"
+                 BorderThickness="0"
+                 Background="Transparent"
+                 Foreground="{StaticResource TextPrimaryBrush}"
+                 Padding="0"
+                 VerticalScrollBarVisibility="Disabled"
+                 HorizontalScrollBarVisibility="Disabled"
+                 SelectionBrush="{StaticResource AccentBrush}"
+                 SelectionOpacity="0.4"
+                 FontSize="16"
+                 IsTabStop="False">
+        <RichTextBox.Document>
+            <FlowDocument PagePadding="0"/>
+        </RichTextBox.Document>
+    </RichTextBox>
+</UserControl>

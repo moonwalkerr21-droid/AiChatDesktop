@@ -1,4 +1,6 @@
-﻿using AiChatDesktop.Services;
+﻿using AiChatDesktop.Providers.Anthropic;
+using AiChatDesktop.Providers.OpenAiCompatible;
+using AiChatDesktop.Services;
 using AiChatDesktop.Services.Interfaces;
 using AiChatDesktop.ViewModels;
 using AiChatDesktop.Views;
@@ -11,29 +13,33 @@ namespace AiChatDesktop.Infrastructure;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
-    {
-        services.AddSingleton<ISettingsService, SettingsService>();
-        services.AddSingleton<IChatStorageService, ChatStorageService>();
-        services.AddSingleton<IFileDialogService, FileDialogService>();
+	/// <summary>
+	/// Регистрирует все сервисы, ViewModels и окна приложения.
+	/// </summary>
+	public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+	{
+		services.AddSingleton<ISettingsService, SettingsService>();
+		services.AddSingleton<IChatStorageService, ChatStorageService>();
+		services.AddSingleton<IFileDialogService, FileDialogService>();
 
-        services.AddHttpClient<AnthropicChatService>();
-        services.AddHttpClient<OpenAiChatService>();
-        services.AddSingleton<ChatServiceFactory>();
+		services.AddHttpClient<AnthropicChatService>();
+		services.AddHttpClient<OpenAiChatService>();
+		services.AddHttpClient<IProxyCatalogService, ProxyCatalogService>();
+		services.AddSingleton<ChatServiceFactory>();
 
-        services.AddSingleton<SidebarViewModel>();
-        services.AddSingleton<ChatFeedViewModel>();
-        services.AddSingleton<PromptInputViewModel>();
-        services.AddSingleton<CodePanelViewModel>();
-        services.AddSingleton<MainViewModel>();
+		services.AddSingleton<SidebarViewModel>();
+		services.AddSingleton<ChatFeedViewModel>();
+		services.AddSingleton<PromptInputViewModel>();
+		services.AddSingleton<CodePanelViewModel>();
+		services.AddSingleton<MainViewModel>();
 
-        services.AddTransient<SettingsViewModel>();
-        services.AddTransient<NewChatDialogViewModel>();
-        services.AddTransient<NewChatDialog>();
-        services.AddTransient<SettingsWindow>();
+		services.AddTransient<SettingsViewModel>();
+		services.AddTransient<NewChatDialogViewModel>();
+		services.AddTransient<NewChatDialog>();
+		services.AddTransient<SettingsWindow>();
 
-        services.AddSingleton<MainWindow>();
+		services.AddSingleton<MainWindow>();
 
-        return services;
-    }
+		return services;
+	}
 }

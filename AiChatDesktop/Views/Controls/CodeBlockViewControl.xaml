@@ -1,0 +1,5 @@
+﻿<UserControl x:Class="AiChatDesktop.Views.Controls.CodeBlockViewControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border x:Name="EditorContainer"/>
+</UserControl>
