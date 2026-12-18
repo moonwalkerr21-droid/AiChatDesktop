@@ -1,4 +1,6 @@
 {
+  "ApiSource": 1,
+  "CustomApiFormat": 1,
   "BaseUrl": "",
   "ApiKey": "",
   "SystemPrompt": ""
