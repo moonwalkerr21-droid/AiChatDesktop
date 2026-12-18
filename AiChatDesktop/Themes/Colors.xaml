@@ -28,4 +28,6 @@
     <Color x:Key="BorderColor">#2B2F36</Color>
     <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}"/>
 
+    <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI, Inter, Roboto, Arial</FontFamily>
+    <FontFamily x:Key="CodeFontFamily">Cascadia Mono, Consolas, monospace</FontFamily>
 </ResourceDictionary>

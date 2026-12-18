@@ -1,39 +1,82 @@
-﻿using AiChatDesktop.ViewModels;
-using Microsoft.Extensions.DependencyInjection;
+﻿using System;
 using System.Windows;
+using AiChatDesktop.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AiChatDesktop.Views;
 
 /// <summary>
-/// Логика взаимодействия для MainWindow.xaml
+/// Главное окно приложения с кастомной тёмной верхней панелью.
 /// </summary>
 public partial class MainWindow : Window
 {
-    private readonly IServiceProvider _services;
+	private const double MaximizedBorderThickness = 7.0;
 
-    public MainWindow(MainViewModel viewModel, IServiceProvider services)
-    {
-        InitializeComponent();
-        DataContext = viewModel;
-        _services = services;
-        viewModel.SettingsRequested += OnSettingsRequested;
-        viewModel.NewChatDialogRequested += OnNewChatDialogRequested;
-    }
+	private readonly IServiceProvider _services;
 
-    private void OnSettingsRequested(object? sender, EventArgs e)
-    {
-        var w = _services.GetRequiredService<SettingsWindow>();
-        w.Owner = this;
-        w.ShowDialog();
-    }
+	/// <summary>
+	/// Создаёт главное окно и подписывается на события ViewModel.
+	/// </summary>
+	/// <param name="viewModel">Корневая ViewModel.</param>
+	/// <param name="services">DI-контейнер.</param>
+	public MainWindow(MainViewModel viewModel, IServiceProvider services)
+	{
+		InitializeComponent();
+		DataContext = viewModel;
+		_services = services;
+		viewModel.SettingsRequested += OnSettingsRequested;
+		viewModel.NewChatDialogRequested += OnNewChatDialogRequested;
+		StateChanged += OnWindowStateChanged;
+	}
 
-    private void OnNewChatDialogRequested(object? sender, EventArgs e)
-    {
-        var dialog = _services.GetRequiredService<NewChatDialog>();
-        dialog.Owner = this;
-        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.SelectedModelId))
-        {
-            ((MainViewModel)DataContext).CreateChatWithModel(dialog.SelectedProvider, dialog.SelectedModelId);
-        }
-    }
+	private void OnWindowStateChanged(object? sender, EventArgs e)
+	{
+		if (WindowState == WindowState.Maximized)
+		{
+			RootBorder.Margin = new Thickness(MaximizedBorderThickness);
+		}
+		else
+		{
+			RootBorder.Margin = new Thickness(0);
+		}
+	}
+
+	private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+	{
+		WindowState = WindowState.Minimized;
+	}
+
+	private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+	{
+		if (WindowState == WindowState.Maximized)
+		{
+			WindowState = WindowState.Normal;
+		}
+		else
+		{
+			WindowState = WindowState.Maximized;
+		}
+	}
+
+	private void CloseButton_Click(object sender, RoutedEventArgs e)
+	{
+		Close();
+	}
+
+	private void OnSettingsRequested(object? sender, EventArgs e)
+	{
+		var w = _services.GetRequiredService<SettingsWindow>();
+		w.Owner = this;
+		w.ShowDialog();
+	}
+
+	private void OnNewChatDialogRequested(object? sender, EventArgs e)
+	{
+		var dialog = _services.GetRequiredService<NewChatDialog>();
+		dialog.Owner = this;
+		if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.SelectedModelId))
+		{
+			((MainViewModel)DataContext).CreateChatWithModel(dialog.SelectedProvider, dialog.SelectedModelId);
+		}
+	}
 }

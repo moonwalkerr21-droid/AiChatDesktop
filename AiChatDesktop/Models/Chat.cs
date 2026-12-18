@@ -59,7 +59,7 @@ public class Chat : INotifyPropertyChanged
     {
         get;
         set;
-    } = ApiConstants.DefaultOpenAiModel;
+    } = string.Empty;
 
     public DateTime CreatedAt
     {

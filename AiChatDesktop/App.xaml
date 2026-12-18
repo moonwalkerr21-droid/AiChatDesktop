@@ -7,11 +7,10 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/AppTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-
             <converters:InverseBooleanConverter x:Key="InverseBooleanConverter"/>
             <converters:RoleToAlignmentConverter x:Key="RoleToAlignmentConverter"/>
             <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter"/>
-            <converters:RoleToTextAlignmentConverter x:Key="RoleToTextAlignmentConverter"/>
+            <converters:EnumDisplayConverter x:Key="EnumDisplayConverter"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

@@ -5,26 +5,46 @@ using System.Windows;
 namespace AiChatDesktop.Views;
 
 /// <summary>
-/// Логика взаимодействия для NewChatDialog.xaml
+/// Логика взаимодействия для NewChatDialog.xaml.
 /// </summary>
 public partial class NewChatDialog : Window
 {
-    private readonly NewChatDialogViewModel _viewModel;
+	private readonly NewChatDialogViewModel _viewModel;
 
-    public ProviderType SelectedProvider => _viewModel.SelectedProvider;
-    public string SelectedModelId => _viewModel.SelectedModelId;
+	/// <summary>
+	/// Формат API (провайдер), выбранный для нового чата.
+	/// </summary>
+	public ProviderType SelectedProvider => _viewModel.SelectedProvider;
 
-    public NewChatDialog(NewChatDialogViewModel viewModel)
-    {
-        InitializeComponent();
-        _viewModel = viewModel;
-        DataContext = viewModel;
-        viewModel.DialogResultRequested += OnDialogResultRequested;
-    }
+	/// <summary>
+	/// Идентификатор модели, выбранный/введённый пользователем.
+	/// </summary>
+	public string SelectedModelId => _viewModel.SelectedModelId;
 
-    private void OnDialogResultRequested(object? sender, bool result)
-    {
-        DialogResult = result;
-        Close();
-    }
+	/// <summary>
+	/// Создаёт диалог и подписывается на события ViewModel.
+	/// </summary>
+	/// <param name="viewModel">ViewModel диалога.</param>
+	public NewChatDialog(NewChatDialogViewModel viewModel)
+	{
+		InitializeComponent();
+		_viewModel = viewModel;
+		DataContext = viewModel;
+		viewModel.DialogResultRequested += OnDialogResultRequested;
+		Loaded += OnLoaded;
+	}
+
+	private async void OnLoaded(object sender, RoutedEventArgs e)
+	{
+		if (_viewModel.IsProxyMode && _viewModel.AvailableModels.Count == 0)
+		{
+			await _viewModel.LoadCatalogAsync();
+		}
+	}
+
+	private void OnDialogResultRequested(object? sender, bool result)
+	{
+		DialogResult = result;
+		Close();
+	}
 }
