@@ -105,7 +105,9 @@ public partial class App : Application
 				_ = RunUpdateAsync(asset, dialog.KeepSettings);
 			});
 		}
-		catch { }
+		catch
+		{
+		}
 	}
 
 	private async Task RunUpdateAsync(GitHubAsset asset, bool keepSettings)
@@ -115,6 +117,12 @@ public partial class App : Application
 
 		try
 		{
+			LogUpdate("=== update start ===");
+			LogUpdate($"Current version: {Assembly.GetExecutingAssembly().GetName().Version}");
+			LogUpdate($"AppDir: {appDir}");
+			LogUpdate($"ProcessPath: {Environment.ProcessPath}");
+			LogUpdate($"Asset: {asset.Name}, size={asset.Size}, url={asset.BrowserDownloadUrl}");
+
 			progressWindow.Show();
 
 			var workDir = Path.Combine(Path.GetTempPath(), "AiChatDesktopUpdate");
@@ -136,6 +144,15 @@ public partial class App : Application
 			{
 				ZipFile.ExtractToDirectory(zipPath, stagingDir, overwriteFiles: true);
 
+				NormalizeStagingDirectory(stagingDir);
+
+				var stagedExe = Path.Combine(stagingDir, "AiChatDesktop.exe");
+				if (!File.Exists(stagedExe))
+					throw new InvalidOperationException("После распаковки AiChatDesktop.exe не найден в корне staging.");
+
+				var fvi = FileVersionInfo.GetVersionInfo(stagedExe);
+				LogUpdate($"Staged exe: FileVersion={fvi.FileVersion}, ProductVersion={fvi.ProductVersion}");
+
 				var archiveSettings = Path.Combine(stagingDir, SettingsFileName);
 				var templateSettings = Path.Combine(stagingDir, SettingsTemplateFileName);
 				if (File.Exists(archiveSettings))
@@ -153,10 +170,13 @@ public partial class App : Application
 			var marker = new JsonObject { ["keepSettings"] = keepSettings };
 			File.WriteAllText(markerPath, marker.ToJsonString());
 
+			LogUpdate($"Marker written: {markerPath}, keepSettings={keepSettings}");
+
 			LaunchUpdater(Environment.ProcessId, stagingDir, appDir);
 		}
 		catch (Exception ex)
 		{
+			LogUpdate($"ERROR: {ex}");
 			progressWindow.Close();
 			MessageBox.Show(
 				$"Не удалось установить обновление:\n{ex.Message}",
@@ -164,6 +184,68 @@ public partial class App : Application
 				MessageBoxButton.OK,
 				MessageBoxImage.Error);
 		}
+	}
+
+	/// <summary>
+	/// Если в архиве обновления exe лежит внутри вложенной папки
+	/// (например, AiChatDesktop-v1.3.0\AiChatDesktop.exe),
+	/// переносит всё содержимое этой папки в корень staging.
+	/// </summary>
+	private static void NormalizeStagingDirectory(string stagingDir)
+	{
+		var exePath = Directory.GetFiles(stagingDir, "AiChatDesktop.exe", SearchOption.AllDirectories)
+			.FirstOrDefault();
+
+		if (exePath is null)
+			throw new InvalidOperationException("В архиве обновления не найден AiChatDesktop.exe.");
+
+		var exeDir = Path.GetDirectoryName(exePath)!;
+		var stagingFull = Path.GetFullPath(stagingDir).TrimEnd(Path.DirectorySeparatorChar);
+		var exeDirFull = Path.GetFullPath(exeDir).TrimEnd(Path.DirectorySeparatorChar);
+
+		if (string.Equals(stagingFull, exeDirFull, StringComparison.OrdinalIgnoreCase))
+			return;
+
+		LogUpdate($"Обнаружена вложенная папка в архиве: {exeDir}. Поднимаем содержимое в корень staging.");
+
+		foreach (var entry in Directory.GetFileSystemEntries(exeDir))
+		{
+			var name = Path.GetFileName(entry);
+			var dest = Path.Combine(stagingDir, name);
+
+			if (Directory.Exists(dest))
+				Directory.Delete(dest, true);
+			else if (File.Exists(dest))
+				File.Delete(dest);
+
+			if (Directory.Exists(entry))
+				Directory.Move(entry, dest);
+			else
+				File.Move(entry, dest);
+		}
+
+		var current = exeDir;
+		while (!string.Equals(
+				   Path.GetFullPath(current).TrimEnd(Path.DirectorySeparatorChar),
+				   stagingFull,
+				   StringComparison.OrdinalIgnoreCase))
+		{
+			if (Directory.Exists(current) && !Directory.EnumerateFileSystemEntries(current).Any())
+			{
+				var parent = Path.GetDirectoryName(current);
+				Directory.Delete(current);
+				if (parent is null) break;
+				current = parent;
+			}
+			else
+			{
+				break;
+			}
+		}
+
+		var rootExe = Path.Combine(stagingDir, "AiChatDesktop.exe");
+		if (!File.Exists(rootExe))
+			throw new InvalidOperationException("После нормализации AiChatDesktop.exe не оказался в корне staging.");
 	}
 
 	private static async Task DownloadAsync(
@@ -222,19 +304,43 @@ public partial class App : Application
 		var workDir = Path.GetDirectoryName(stagingDir)!;
 		var ps1Path = Path.Combine(workDir, "apply_update.ps1");
 
+		if (!File.Exists(Path.Combine(stagingDir, "AiChatDesktop.exe")))
+			throw new InvalidOperationException("В staging отсутствует AiChatDesktop.exe в корне — обновление отменено.");
+
 		var script = $$"""
+            $ErrorActionPreference = 'Continue'
             $pidToWait = {{currentPid}}
             $staging   = '{{stagingDir.Replace("'", "''")}}'
             $appDir    = '{{appDir.Replace("'", "''")}}'
             $exeName   = '{{exeName.Replace("'", "''")}}'
 
-            try { Wait-Process -Id $pidToWait -Timeout 60 -ErrorAction SilentlyContinue } catch {}
+            $log      = Join-Path $env:TEMP 'AiChatDesktop_update_ps.log'
+            $roboLog  = Join-Path $env:TEMP 'AiChatDesktop_robocopy.log'
+
+            "=== $(Get-Date -Format o) PS updater start ===" | Out-File $log -Append -Encoding UTF8
+            "pidToWait=$pidToWait staging=$staging appDir=$appDir exeName=$exeName" | Out-File $log -Append -Encoding UTF8
+
+            try { Wait-Process -Id $pidToWait -Timeout 60 -ErrorAction SilentlyContinue } catch { "Wait error: $_" | Out-File $log -Append -Encoding UTF8 }
             Start-Sleep -Milliseconds 800
 
-            # Копируем всё из staging поверх папки приложения, КРОМЕ settings.json и localdb*
-            robocopy $staging $appDir /E /IS /IT /XF settings.json "localdb*" /XD "localdb*" /R:3 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+            "staged exe exists: $(Test-Path (Join-Path $staging $exeName))" | Out-File $log -Append -Encoding UTF8
 
-            Start-Process -FilePath (Join-Path $appDir $exeName) -WorkingDirectory $appDir
+            # Исключаем:
+            # - settings.json / settings.template.json / pending_update.json (служебные)
+            # - chats.db и любые *.db (пользовательская база LiteDB!)
+            # - localdb* (на случай старого имени базы)
+            robocopy $staging $appDir /E /IS /IT /XF settings.json settings.template.json pending_update.json chats.db "*.db" "localdb*" /XD "localdb*" /R:5 /W:1 /NFL /NDL /NJH /NJS /NP "/LOG+:$roboLog"
+            $rc = $LASTEXITCODE
+            "robocopy exit code=$rc" | Out-File $log -Append -Encoding UTF8
+
+            if ($rc -ge 8) {
+                "ERROR: robocopy failed, exit code $rc. Запуск старого exe отменён." | Out-File $log -Append -Encoding UTF8
+                exit $rc
+            }
+
+            $startExe = Join-Path $appDir $exeName
+            "starting $startExe" | Out-File $log -Append -Encoding UTF8
+            Start-Process -FilePath $startExe -WorkingDirectory $appDir
 
             Start-Sleep -Seconds 1
             Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
@@ -242,6 +348,8 @@ public partial class App : Application
             """;
 
 		File.WriteAllText(ps1Path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+		LogUpdate($"Starting powershell updater: {ps1Path}");
 
 		Process.Start(new ProcessStartInfo
 		{
@@ -275,18 +383,35 @@ public partial class App : Application
 				if (keepSettings && File.Exists(settingsPath))
 				{
 					SettingsMerger.MergeFiles(settingsPath, templatePath, settingsPath);
+					LogUpdate("Settings merged with template.");
 				}
 				else
 				{
 					File.Copy(templatePath, settingsPath, overwrite: true);
+					LogUpdate("Settings replaced by template (keepSettings=false or no old settings).");
 				}
 			}
 		}
-		catch { }
+		catch (Exception ex)
+		{
+			LogUpdate($"Settings merge error: {ex}");
+		}
 		finally
 		{
 			try { File.Delete(markerPath); } catch { }
 			try { if (File.Exists(templatePath)) File.Delete(templatePath); } catch { }
+		}
+	}
+
+	private static void LogUpdate(string message)
+	{
+		try
+		{
+			var path = Path.Combine(Path.GetTempPath(), "AiChatDesktop_update.log");
+			File.AppendAllText(path, $"[{DateTime.Now:O}] {message}{Environment.NewLine}");
+		}
+		catch
+		{
 		}
 	}
 
@@ -356,7 +481,6 @@ public static class SettingsMerger
 				{
 					result[kv.Key] = Merge(oldChild, tmplChild);
 				}
-				// иначе: в старом есть значение — оставляем пользовательское
 			}
 
 			return result;
