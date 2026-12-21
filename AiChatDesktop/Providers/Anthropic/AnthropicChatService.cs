@@ -14,8 +14,7 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.Anthropic;
 
 /// <summary>
-/// Реализация <see cref="IChatCompletionService"/> для Anthropic Messages API.
-/// Поддерживает прямое подключение и работу через ProxyAPI.
+/// Реализация <see cref="IChatCompletionService"/>.
 /// </summary>
 public class AnthropicChatService : IChatCompletionService
 {
@@ -46,10 +45,11 @@ public class AnthropicChatService : IChatCompletionService
 		IReadOnlyList<Message> messages,
 		string model,
 		string? systemPrompt,
+		bool enableWebSearch,
 		[EnumeratorCancellation] CancellationToken cancellationToken)
 	{
 		var settings = _settingsService.Load();
-		var request = BuildRequest(messages, model, systemPrompt);
+		var request = BuildRequest(messages, model, systemPrompt, enableWebSearch);
 		var url = BuildUrl(settings);
 
 		using var httpRequest = CreateHttpRequest(url, settings.ApiKey, request);
@@ -59,16 +59,10 @@ public class AnthropicChatService : IChatCompletionService
 			await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
 			cancellationToken).ConfigureAwait(false))
 		{
-			try
-			{
-				var logLine = $"[{DateTime.Now:HH:mm:ss.fff}] event={streamEvent.EventType} data={streamEvent.Data}{Environment.NewLine}";
-				System.IO.File.AppendAllText(
-					System.IO.Path.Combine(AppContext.BaseDirectory, "sse.log"),
-					logLine);
-			}
-			catch
-			{
-			}
+			_logger.LogDebug(
+				"SSE event={EventType} data={Data}",
+				streamEvent.EventType,
+				streamEvent.Data);
 
 			var chunk = TryExtractChunk(streamEvent);
 			if (chunk is not null)
@@ -78,13 +72,11 @@ public class AnthropicChatService : IChatCompletionService
 		}
 	}
 
-	/// <summary>
-	/// Формирует тело запроса с учётом расширенного или адаптивного мышления.
-	/// </summary>
 	private static AnthropicRequest BuildRequest(
 		IReadOnlyList<Message> messages,
 		string model,
-		string? systemPrompt)
+		string? systemPrompt,
+		bool enableWebSearch)
 	{
 		var request = new AnthropicRequest
 		{
@@ -115,6 +107,38 @@ public class AnthropicChatService : IChatCompletionService
 			{
 				Type = "enabled",
 				BudgetTokens = 4096
+			};
+		}
+
+		if (enableWebSearch)
+		{
+			bool isDeepSeek = model.Contains("deepseek", StringComparison.OrdinalIgnoreCase);
+
+			string toolType;
+			string toolName;
+
+			if (isDeepSeek)
+			{
+				toolType = "deepseek_web_search";
+				toolName = "deepseek_web_search";
+			}
+			else
+			{
+				toolType = (model.Contains("claude-opus-4-6", StringComparison.OrdinalIgnoreCase) ||
+							model.Contains("claude-sonnet-4-6", StringComparison.OrdinalIgnoreCase) ||
+							model.Contains("claude-opus-5", StringComparison.OrdinalIgnoreCase))
+					? "web_search_20260209"
+					: "web_search_20250305";
+				toolName = "web_search";
+			}
+
+			request.Tools = new List<AnthropicTool>
+			{
+				new AnthropicTool
+				{
+					Type = toolType,
+					Name = toolName
+				}
 			};
 		}
 

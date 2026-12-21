@@ -97,19 +97,54 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
 
-                    <Button Click="AttachFile_Click" 
-                            Style="{StaticResource BaseButtonStyle}" 
-                            Padding="12,8" 
-                            FontSize="16" 
-                            Margin="0,0,8,0" 
-                            ToolTip="Прикрепить файл">
-                        <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center"/>
-                    </Button>
+                    <ToggleButton IsChecked="{Binding IsWebSearchEnabled}"
+                                  Visibility="{Binding IsWebSearchSupported, Converter={StaticResource BoolToVisibility}}"
+                                  Margin="0,0,12,0"
+                                  VerticalAlignment="Center">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="Padding" Value="12,6"/>
+                                <Setter Property="Cursor" Value="Hand"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Bd"
+                                                    Background="{TemplateBinding Background}"
+                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                    CornerRadius="16"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#1F3A5F"/>
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ToggleButton.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="🌐 " FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="Поиск в интернете" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
 
                     <Grid>
-                        <Button Content="Отмена" Command="{Binding CancelCommand}" Style="{StaticResource BaseButtonStyle}" Padding="16,8" FontSize="14"
+                        <Button Content="Отмена" Command="{Binding CancelCommand}" Style="{StaticResource BaseButtonStyle}"
                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}"/>
-                        <Button Content="Отправить" Command="{Binding SendCommand}" Padding="16,8" FontSize="14">
+                        <Button Content="Отправить" Command="{Binding SendCommand}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
                                     <Style.Triggers>

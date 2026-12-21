@@ -1,19 +1,56 @@
-﻿using AiChatDesktop.Models;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AiChatDesktop.Models;
 using AiChatDesktop.Models.Dto.Proxy;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Services.Interfaces;
 using Microsoft.Extensions.Logging;
-using System.Net.Http;
-using System.Text.Json;
 
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Реализация <see cref="IProxyCatalogService"/>: загружает и парсит каталог моделей с ProxyAPI.
+/// Реализация <see cref="IProxyCatalogService"/>.
 /// </summary>
 public class ProxyCatalogService : IProxyCatalogService
 {
+	/// <summary>
+	/// Вендоры, с которыми приложение умеет работать.
+	/// </summary>
+	private static readonly HashSet<string> SupportedVendors = new(StringComparer.OrdinalIgnoreCase)
+	{
+		"anthropic",
+		"openai",
+		"deepseek"
+	};
+
+	/// <summary>
+	/// Стоп-слова в идентификаторе модели для отсеивания не-чатовых моделей.
+	/// </summary>
+	private static readonly string[] NonChatKeywords =
+	{
+		"embed",
+		"embedding",
+		"tts",
+		"whisper",
+		"transcribe",
+		"audio",
+		"speech",
+		"asr",
+		"voice",
+		"image",
+		"video",
+		"vision-exp",
+		"guard",
+		"safeguard",
+		"moderation"
+	};
+
 	private readonly HttpClient _httpClient;
 	private readonly ISettingsService _settingsService;
 	private readonly ILogger<ProxyCatalogService> _logger;
@@ -70,6 +107,9 @@ public class ProxyCatalogService : IProxyCatalogService
 		return ParseCatalog(json);
 	}
 
+	/// <summary>
+	/// Парсит JSON-ответ каталога, фильтрует модели и определяет формат API.
+	/// </summary>
 	private static IReadOnlyList<ProxyModelInfo> ParseCatalog(string json)
 	{
 		ProxyModelsResponse? parsed;
@@ -100,6 +140,16 @@ public class ProxyCatalogService : IProxyCatalogService
 				continue;
 			}
 
+			if (!IsSupportedVendor(entry.OwnedBy))
+			{
+				continue;
+			}
+
+			if (!IsChatModel(entry.Id))
+			{
+				continue;
+			}
+
 			var provider = string.IsNullOrWhiteSpace(entry.OwnedBy) ? "other" : entry.OwnedBy!;
 			var format = DetermineFormat(entry);
 
@@ -112,20 +162,65 @@ public class ProxyCatalogService : IProxyCatalogService
 			});
 		}
 
+		if (result.Count == 0)
+		{
+			throw new ApiException(
+				"Каталог моделей не содержит поддерживаемых моделей. Проверьте ключ ProxyAPI или повторите позже.");
+		}
+
 		return result
 			.OrderBy(m => m.Provider, StringComparer.OrdinalIgnoreCase)
 			.ThenBy(m => m.CatalogId, StringComparer.OrdinalIgnoreCase)
 			.ToList();
 	}
 
+	/// <summary>
+	/// Проверяет, относится ли вендор к белому списку поддерживаемых.
+	/// </summary>
+	private static bool IsSupportedVendor(string? ownedBy)
+	{
+		if (string.IsNullOrWhiteSpace(ownedBy))
+		{
+			return false;
+		}
+
+		return SupportedVendors.Contains(ownedBy);
+	}
+
+	/// <summary>
+	/// Проверяет, является ли модель чатовой.
+	/// </summary>
+	private static bool IsChatModel(string id)
+	{
+		if (string.IsNullOrWhiteSpace(id))
+		{
+			return false;
+		}
+
+		var lower = id.ToLowerInvariant();
+
+		foreach (var keyword in NonChatKeywords)
+		{
+			if (lower.Contains(keyword))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Определяет формат API для модели: Anthropic для Claude, OpenAI-совместимый для остальных.
+	/// </summary>
 	private static ProviderType DetermineFormat(ProxyModelEntry entry)
 	{
 		var ownedBy = entry.OwnedBy ?? string.Empty;
 		var id = entry.Id;
 
-		if (ownedBy.Contains("anthropic", StringComparison.OrdinalIgnoreCase) ||
-			id.StartsWith("claude", StringComparison.OrdinalIgnoreCase) ||
-			id.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase))
+		if (ownedBy.Contains("anthropic", StringComparison.OrdinalIgnoreCase)
+			|| id.StartsWith("claude", StringComparison.OrdinalIgnoreCase)
+			|| id.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase))
 		{
 			return ProviderType.Anthropic;
 		}

@@ -27,4 +27,41 @@ public class OpenAiRequest
 		get;
 		set;
 	} = true;
+
+	/// <summary>
+	/// Инструменты, доступные модели.
+	/// </summary>
+	[JsonPropertyName("tools")]
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public List<OpenAiTool>? Tools
+	{
+		get;
+		set;
+	}
+}
+
+/// <summary>
+/// Инструмент OpenAI-совместимого API.
+/// </summary>
+public class OpenAiTool
+{
+	/// <summary>
+	/// Тип инструмента.
+	/// </summary>
+	[JsonPropertyName("type")]
+	public string Type
+	{
+		get;
+		set;
+	} = "deepseek_web_search";
+
+	/// <summary>
+	/// Имя инструмента.
+	/// </summary>
+	[JsonPropertyName("name")]
+	public string Name
+	{
+		get;
+		set;
+	} = "deepseek_web_search";
 }

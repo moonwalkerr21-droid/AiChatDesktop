@@ -1,0 +1,6 @@
+{
+  "webSearchPatterns": [
+    "claude-*",
+    "gpt-5*"
+  ]
+}

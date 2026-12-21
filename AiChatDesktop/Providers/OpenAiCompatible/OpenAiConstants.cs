@@ -1,7 +1,7 @@
 ﻿namespace AiChatDesktop.Providers.OpenAiCompatible;
 
 /// <summary>
-/// Константы, специфичные для OpenAI-совместимого API.
+/// Константы OpenAI-совместимого API.
 /// </summary>
 public static class OpenAiConstants
 {
@@ -11,7 +11,12 @@ public static class OpenAiConstants
 	public const string ChatPath = "/v1/chat/completions";
 
 	/// <summary>
-	/// Маркер окончания SSE-потока.
+	/// Путь к Responses API.
+	/// </summary>
+	public const string ResponsesPath = "/v1/responses";
+
+	/// <summary>
+	/// Маркер окончания SSE-потока для Chat Completions.
 	/// </summary>
 	public const string DoneMarker = "[DONE]";
 }

@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
 		services.AddSingleton<ISettingsService, SettingsService>();
 		services.AddSingleton<IChatStorageService, ChatStorageService>();
 		services.AddSingleton<IFileDialogService, FileDialogService>();
+		services.AddSingleton<IModelCapabilitiesService, ModelCapabilitiesService>();
 
 		services.AddHttpClient<AnthropicChatService>();
 		services.AddHttpClient<OpenAiChatService>();
