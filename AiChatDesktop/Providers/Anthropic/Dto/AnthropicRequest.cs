@@ -65,6 +65,17 @@ public class AnthropicRequest
 		get;
 		set;
 	}
+
+	/// <summary>
+	/// Инструменты, доступные модели.
+	/// </summary>
+	[JsonPropertyName("tools")]
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public List<AnthropicTool>? Tools
+	{
+		get;
+		set;
+	}
 }
 
 /// <summary>
@@ -87,9 +98,6 @@ public class AnthropicThinking
 		set;
 	} = 4096;
 
-	/// <summary>
-	/// Режим отображения размышлений: "summarized".
-	/// </summary>
 	[JsonPropertyName("display")]
 	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
 	public string? Display
@@ -104,13 +112,47 @@ public class AnthropicThinking
 /// </summary>
 public class AnthropicOutputConfig
 {
-	/// <summary>
-	/// Уровень усилий: "low", "medium", "high", "xhigh", "max".
-	/// </summary>
 	[JsonPropertyName("effort")]
 	public string Effort
 	{
 		get;
 		set;
 	} = "medium";
+}
+
+/// <summary>
+/// Инструмент Anthropic API.
+/// </summary>
+public class AnthropicTool
+{
+	/// <summary>
+	/// Тип инструмента.
+	/// </summary>
+	[JsonPropertyName("type")]
+	public string Type
+	{
+		get;
+		set;
+	} = "web_search_20250305";
+
+	/// <summary>
+	/// Имя инструмента.
+	/// </summary>
+	[JsonPropertyName("name")]
+	public string Name
+	{
+		get;
+		set;
+	} = "web_search";
+
+	/// <summary>
+	/// Максимальное число поисковых запросов за один ответ.
+	/// </summary>
+	[JsonPropertyName("max_uses")]
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public int? MaxUses
+	{
+		get;
+		set;
+	}
 }

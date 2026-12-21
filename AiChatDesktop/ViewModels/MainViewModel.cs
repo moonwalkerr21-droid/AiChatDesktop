@@ -114,25 +114,26 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void OnChatSelected(object? sender, Chat? chat)
-    {
-        _currentChat = chat;
-        HasActiveChat = chat != null;
+	private void OnChatSelected(object? sender, Chat? chat)
+	{
+		_currentChat = chat;
+		HasActiveChat = chat != null;
 
-        if (chat == null)
-        {
-            ChatFeed.Clear();
-            CodePanel.Hide();
-            return;
-        }
+		if (chat == null)
+		{
+			ChatFeed.Clear();
+			CodePanel.Hide();
+			return;
+		}
 
-        ChatFeed.LoadChat(chat);
-        CodePanel.Hide();
-        ErrorMessage = null;
-        PromptInput.SetCurrentModel(chat.ModelId);
-    }
+		ChatFeed.LoadChat(chat);
+		CodePanel.Hide();
+		ErrorMessage = null;
 
-    private void OnOpenCodePanelRequested(object? sender, Message message)
+		PromptInput.SetCurrentModel(chat.ModelId);
+	}
+
+	private void OnOpenCodePanelRequested(object? sender, Message message)
     {
         var (code, language) = ExtractCodeBlock(message.Text);
         if (string.IsNullOrWhiteSpace(code))
@@ -253,8 +254,8 @@ public partial class MainViewModel : ObservableObject
         {
             IsGenerating = true;
             PromptInput.SetGenerating(true);
-            await StreamAssistantResponseAsync(assistantMessage, _cts.Token);
-            CommitAssistantMessage(assistantMessage);
+			await StreamAssistantResponseAsync(assistantMessage, _cts.Token, PromptInput.IsWebSearchEnabled);
+			CommitAssistantMessage(assistantMessage);
         }
         catch (OperationCanceledException) 
         { 
@@ -297,8 +298,8 @@ public partial class MainViewModel : ObservableObject
         _cts = new CancellationTokenSource();
         try
         {
-            await StreamAssistantResponseAsync(assistantMessage, _cts.Token);
-            CommitAssistantMessage(assistantMessage);
+			await StreamAssistantResponseAsync(assistantMessage, _cts.Token, PromptInput.IsWebSearchEnabled);
+			CommitAssistantMessage(assistantMessage);
         }
         catch (OperationCanceledException) 
         { 
@@ -349,26 +350,40 @@ public partial class MainViewModel : ObservableObject
         return message;
     }
 
-    private async Task StreamAssistantResponseAsync(Message assistantMessage, CancellationToken token)
-    {
-        var settings = _settingsService.Load();
-        var chatService = _chatServiceFactory.GetService(_currentChat!.Provider);
-        var stream = chatService.StreamMessageAsync(_currentChat.Messages, _currentChat.ModelId, settings.SystemPrompt, token);
+	private async Task StreamAssistantResponseAsync(
+	    Message assistantMessage,
+	    CancellationToken token,
+	    bool enableWebSearch)
+	{
+		var settings = _settingsService.Load();
 
-        await foreach (var chunk in stream.WithCancellation(token))
-        {
-            if (chunk.Type == StreamChunkType.Reasoning)
-            {
-                assistantMessage.ReasoningText += chunk.Text;
-            }
-            else
-            {
-                assistantMessage.Text += chunk.Text;
-            }
-        }
-    }
+		var chatService = _chatServiceFactory.GetService(
+			_currentChat!.Provider,
+			settings.ApiSource,
+			_currentChat.ModelId,
+			enableWebSearch);
 
-    private void CommitAssistantMessage(Message assistantMessage)
+		var stream = chatService.StreamMessageAsync(
+			_currentChat.Messages,
+			_currentChat.ModelId,
+			settings.SystemPrompt,
+			enableWebSearch,
+			token);
+
+		await foreach (var chunk in stream.WithCancellation(token))
+		{
+			if (chunk.Type == StreamChunkType.Reasoning)
+			{
+				assistantMessage.ReasoningText += chunk.Text;
+			}
+			else
+			{
+				assistantMessage.Text += chunk.Text;
+			}
+		}
+	}
+
+	private void CommitAssistantMessage(Message assistantMessage)
     {
         if (string.IsNullOrEmpty(assistantMessage.Text))
         {

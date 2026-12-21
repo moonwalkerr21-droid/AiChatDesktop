@@ -1,7 +1,8 @@
-﻿using AiChatDesktop.Models;
+﻿using System.Collections.ObjectModel;
+using AiChatDesktop.Models;
+using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Collections.ObjectModel;
 
 namespace AiChatDesktop.ViewModels;
 
@@ -10,6 +11,8 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class PromptInputViewModel : ObservableObject
 {
+	private readonly IModelCapabilitiesService _modelCapabilities;
+
 	[ObservableProperty]
 	private string _promptText = string.Empty;
 
@@ -21,6 +24,12 @@ public partial class PromptInputViewModel : ObservableObject
 
 	[ObservableProperty]
 	private string? _validationError;
+
+	[ObservableProperty]
+	private bool _isWebSearchSupported;
+
+	[ObservableProperty]
+	private bool _isWebSearchEnabled;
 
 	/// <summary>
 	/// Коллекция прикреплённых файлов.
@@ -41,7 +50,15 @@ public partial class PromptInputViewModel : ObservableObject
 	public event EventHandler? CancelRequested;
 
 	/// <summary>
-	/// Устанавливает отображаемое имя модели для текущего чата.
+	/// Создаёт ViewModel с сервисом определения возможностей моделей.
+	/// </summary>
+	public PromptInputViewModel(IModelCapabilitiesService modelCapabilities)
+	{
+		_modelCapabilities = modelCapabilities;
+	}
+
+	/// <summary>
+	/// Устанавливает модель текущего чата и обновляет поддержку веб-поиска.
 	/// </summary>
 	/// <param name="modelId">Идентификатор модели.</param>
 	public void SetCurrentModel(string? modelId)
@@ -49,10 +66,18 @@ public partial class PromptInputViewModel : ObservableObject
 		if (string.IsNullOrWhiteSpace(modelId))
 		{
 			CurrentModelDisplay = "Модель не задана";
+			IsWebSearchSupported = false;
+			IsWebSearchEnabled = false;
 			return;
 		}
 
 		CurrentModelDisplay = modelId;
+		IsWebSearchSupported = _modelCapabilities.SupportsWebSearch(modelId);
+
+		if (!IsWebSearchSupported)
+		{
+			IsWebSearchEnabled = false;
+		}
 	}
 
 	/// <summary>

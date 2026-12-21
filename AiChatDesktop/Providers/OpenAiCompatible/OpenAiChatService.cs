@@ -15,7 +15,8 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.OpenAiCompatible;
 
 /// <summary>
-/// Реализация <see cref="IChatCompletionService"/>.
+/// Реализация <see cref="IChatCompletionService"/> для OpenAI-совместимых API.
+/// При включённом веб-поиске через ProxyAPI использует Responses API.
 /// </summary>
 public class OpenAiChatService : IChatCompletionService
 {
@@ -24,7 +25,7 @@ public class OpenAiChatService : IChatCompletionService
 	private readonly ILogger<OpenAiChatService> _logger;
 
 	/// <summary>
-	/// Инициализирует экземпляр типа <see cref="OpenAiChatService"/>.
+	/// Создаёт сервис с зависимостями.
 	/// </summary>
 	public OpenAiChatService(
 		HttpClient httpClient,
@@ -41,13 +42,25 @@ public class OpenAiChatService : IChatCompletionService
 		IReadOnlyList<Message> messages,
 		string model,
 		string? systemPrompt,
+		bool enableWebSearch,
 		[EnumeratorCancellation] CancellationToken cancellationToken)
 	{
 		var settings = _settingsService.Load();
-		var request = BuildRequest(messages, model, systemPrompt);
-		var url = BuildUrl(settings);
 
-		using var httpRequest = CreateHttpRequest(url, settings.ApiKey, request);
+		if (enableWebSearch && settings.ApiSource == ApiSourceType.ProxyApi)
+		{
+			await foreach (var chunk in StreamResponsesAsync(
+				messages, model, systemPrompt, enableWebSearch, settings, cancellationToken))
+			{
+				yield return chunk;
+			}
+			yield break;
+		}
+
+		var request = BuildChatCompletionsRequest(messages, model, systemPrompt, enableWebSearch, settings);
+		var url = BuildChatCompletionsUrl(settings);
+
+		using var httpRequest = CreateChatCompletionsHttpRequest(url, settings.ApiKey, request);
 		using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
 
 		await foreach (var streamEvent in SseParser.ParseAsync(
@@ -59,7 +72,7 @@ public class OpenAiChatService : IChatCompletionService
 				yield break;
 			}
 
-			var chunk = TryExtractChunk(streamEvent);
+			var chunk = TryExtractChatCompletionsChunk(streamEvent);
 			if (chunk is not null)
 			{
 				yield return chunk;
@@ -67,10 +80,50 @@ public class OpenAiChatService : IChatCompletionService
 		}
 	}
 
-	private static OpenAiRequest BuildRequest(
+	/// <summary>
+	/// Потоковое чтение ответа через Responses API (/v1/responses).
+	/// </summary>
+	private async IAsyncEnumerable<StreamChunk> StreamResponsesAsync(
 		IReadOnlyList<Message> messages,
 		string model,
-		string? systemPrompt)
+		string? systemPrompt,
+		bool enableWebSearch,
+		AppSettings settings,
+		[EnumeratorCancellation] CancellationToken cancellationToken)
+	{
+		var request = BuildResponsesRequest(messages, model, systemPrompt, enableWebSearch);
+		var url = BuildResponsesUrl(settings);
+
+		using var httpRequest = CreateResponsesHttpRequest(url, settings.ApiKey, request);
+		using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+
+		await foreach (var streamEvent in SseParser.ParseAsync(
+			await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
+			cancellationToken).ConfigureAwait(false))
+		{
+			if (TryGetResponsesTerminal(streamEvent, out var terminalType, out var errorMessage))
+			{
+				if (terminalType == "response.failed")
+				{
+					throw new ApiException($"Responses API вернул ошибку: {errorMessage}");
+				}
+				yield break;
+			}
+
+			var chunk = TryExtractResponsesChunk(streamEvent);
+			if (chunk is not null)
+			{
+				yield return chunk;
+			}
+		}
+	}
+
+	private static OpenAiRequest BuildChatCompletionsRequest(
+		IReadOnlyList<Message> messages,
+		string model,
+		string? systemPrompt,
+		bool enableWebSearch,
+		AppSettings settings)
 	{
 		var request = new OpenAiRequest
 		{
@@ -97,31 +150,24 @@ public class OpenAiChatService : IChatCompletionService
 			});
 		}
 
+		if (enableWebSearch
+			&& settings.ApiSource == ApiSourceType.CustomApi
+			&& model.Contains("deepseek", StringComparison.OrdinalIgnoreCase))
+		{
+			request.Tools = new List<OpenAiTool>
+			{
+				new OpenAiTool
+				{
+					Type = "deepseek_web_search",
+					Name = "deepseek_web_search"
+				}
+			};
+		}
+
 		return request;
 	}
 
-	private static string BuildContentText(Message message)
-	{
-		var builder = new StringBuilder();
-
-		foreach (var attachment in message.Attachments)
-		{
-			builder.AppendLine($"<file name=\"{attachment.FileName}\">");
-			builder.AppendLine(attachment.Content);
-			builder.AppendLine("</file>");
-			builder.AppendLine();
-		}
-
-		if (!string.IsNullOrWhiteSpace(message.Text))
-		{
-			builder.AppendLine("Текст сообщения пользователя:");
-			builder.Append(message.Text);
-		}
-
-		return builder.ToString();
-	}
-
-	private static string BuildUrl(AppSettings settings)
+	private static string BuildChatCompletionsUrl(AppSettings settings)
 	{
 		if (settings.ApiSource == ApiSourceType.ProxyApi)
 		{
@@ -132,7 +178,7 @@ public class OpenAiChatService : IChatCompletionService
 		return baseUrl + OpenAiConstants.ChatPath;
 	}
 
-	private static HttpRequestMessage CreateHttpRequest(
+	private static HttpRequestMessage CreateChatCompletionsHttpRequest(
 		string url,
 		string apiKey,
 		OpenAiRequest body)
@@ -146,29 +192,7 @@ public class OpenAiChatService : IChatCompletionService
 		return request;
 	}
 
-	private async Task<HttpResponseMessage> SendAsync(
-		HttpRequestMessage request,
-		CancellationToken cancellationToken)
-	{
-		var response = await _httpClient.SendAsync(
-			request,
-			HttpCompletionOption.ResponseHeadersRead,
-			cancellationToken).ConfigureAwait(false);
-
-		if (response.IsSuccessStatusCode)
-		{
-			return response;
-		}
-
-		var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-		_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
-
-		throw new ApiException(
-			$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
-			(int)response.StatusCode);
-	}
-
-	private static StreamChunk? TryExtractChunk(StreamEvent streamEvent)
+	private static StreamChunk? TryExtractChatCompletionsChunk(StreamEvent streamEvent)
 	{
 		if (string.IsNullOrWhiteSpace(streamEvent.Data))
 		{
@@ -216,5 +240,219 @@ public class OpenAiChatService : IChatCompletionService
 		{
 			return null;
 		}
+	}
+
+	private static ResponsesRequest BuildResponsesRequest(
+		IReadOnlyList<Message> messages,
+		string model,
+		string? systemPrompt,
+		bool enableWebSearch)
+	{
+		var request = new ResponsesRequest
+		{
+			Model = model,
+			Instructions = systemPrompt,
+			Stream = true
+		};
+
+		foreach (var message in messages)
+		{
+			request.Input.Add(new ResponsesInputMessage
+			{
+				Role = message.Role == MessageRole.User ? "user" : "assistant",
+				Content = BuildContentText(message)
+			});
+		}
+
+		if (enableWebSearch)
+		{
+			request.Tools = new List<ResponsesTool>
+			{
+				new ResponsesTool { Type = "web_search" }
+			};
+		}
+
+		return request;
+	}
+
+	private static string BuildResponsesUrl(AppSettings settings)
+	{
+		if (settings.ApiSource == ApiSourceType.ProxyApi)
+		{
+			return ApiConstants.ProxyApiBaseUrl + OpenAiConstants.ResponsesPath;
+		}
+
+		var baseUrl = settings.BaseUrl.TrimEnd('/');
+		return baseUrl + OpenAiConstants.ResponsesPath;
+	}
+
+	private static HttpRequestMessage CreateResponsesHttpRequest(
+		string url,
+		string apiKey,
+		ResponsesRequest body)
+	{
+		var request = new HttpRequestMessage(HttpMethod.Post, url);
+		request.Headers.Add(
+			ApiConstants.AuthorizationHeader,
+			ApiConstants.BearerPrefix + apiKey);
+		request.Content = JsonContent.Create(body);
+
+		return request;
+	}
+
+	/// <summary>
+	/// Извлекает чанк из SSE-события Responses API.
+	/// </summary>
+	private static StreamChunk? TryExtractResponsesChunk(StreamEvent streamEvent)
+	{
+		if (string.IsNullOrWhiteSpace(streamEvent.Data))
+		{
+			return null;
+		}
+
+		try
+		{
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			if (!document.RootElement.TryGetProperty("type", out var typeElement))
+			{
+				return null;
+			}
+
+			var type = typeElement.GetString();
+
+			if (type == "response.output_text.delta")
+			{
+				if (document.RootElement.TryGetProperty("delta", out var deltaElement))
+				{
+					var text = deltaElement.GetString();
+					if (!string.IsNullOrEmpty(text))
+					{
+						return new StreamChunk
+						{
+							Type = StreamChunkType.Content,
+							Text = text
+						};
+					}
+				}
+			}
+			else if (type == "response.reasoning_text.delta"
+					 || type == "response.reasoning_summary_text.delta")
+			{
+				if (document.RootElement.TryGetProperty("delta", out var deltaElement))
+				{
+					var text = deltaElement.GetString();
+					if (!string.IsNullOrEmpty(text))
+					{
+						return new StreamChunk
+						{
+							Type = StreamChunkType.Reasoning,
+							Text = text
+						};
+					}
+				}
+			}
+		}
+		catch (JsonException)
+		{
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Проверяет, является ли событие терминальным (completed / failed / incomplete).
+	/// </summary>
+	private static bool TryGetResponsesTerminal(
+		StreamEvent streamEvent,
+		out string? terminalType,
+		out string? errorMessage)
+	{
+		terminalType = null;
+		errorMessage = null;
+
+		if (string.IsNullOrWhiteSpace(streamEvent.Data))
+		{
+			return false;
+		}
+
+		try
+		{
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			if (!document.RootElement.TryGetProperty("type", out var typeElement))
+			{
+				return false;
+			}
+
+			var type = typeElement.GetString();
+			if (type == "response.completed"
+				|| type == "response.failed"
+				|| type == "response.incomplete")
+			{
+				terminalType = type;
+
+				if (type == "response.failed"
+					&& document.RootElement.TryGetProperty("error", out var errorElement))
+				{
+					if (errorElement.TryGetProperty("message", out var messageElement))
+					{
+						errorMessage = messageElement.GetString();
+					}
+					else
+					{
+						errorMessage = errorElement.ToString();
+					}
+				}
+
+				return true;
+			}
+		}
+		catch (JsonException)
+		{
+		}
+
+		return false;
+	}
+
+	private static string BuildContentText(Message message)
+	{
+		var builder = new StringBuilder();
+
+		foreach (var attachment in message.Attachments)
+		{
+			builder.AppendLine($"<file name=\"{attachment.FileName}\">");
+			builder.AppendLine(attachment.Content);
+			builder.AppendLine("</file>");
+			builder.AppendLine();
+		}
+
+		if (!string.IsNullOrWhiteSpace(message.Text))
+		{
+			builder.AppendLine("Текст сообщения пользователя:");
+			builder.Append(message.Text);
+		}
+
+		return builder.ToString();
+	}
+
+	private async Task<HttpResponseMessage> SendAsync(
+		HttpRequestMessage request,
+		CancellationToken cancellationToken)
+	{
+		var response = await _httpClient.SendAsync(
+			request,
+			HttpCompletionOption.ResponseHeadersRead,
+			cancellationToken).ConfigureAwait(false);
+
+		if (response.IsSuccessStatusCode)
+		{
+			return response;
+		}
+
+		var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+		_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+
+		throw new ApiException(
+			$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
+			(int)response.StatusCode);
 	}
 }
