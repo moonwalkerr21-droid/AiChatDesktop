@@ -361,3 +361,22 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# AiChatDesktop user data and secrets
+AiChatDesktop/settings.json
+
+# LiteDB user history and journals
+AiChatDesktop/chats.db
+AiChatDesktop/chats.db-*
+AiChatDesktop/chats.encrypted.db
+AiChatDesktop/chats.encrypted.db-*
+
+# DPAPI-protected database key and other key files
+AiChatDesktop/chats.db.key
+AiChatDesktop/*.key
+
+# Local backups, temporary files and update markers
+AiChatDesktop/*.plaintext-backup*
+AiChatDesktop/pending_update.json
+AiChatDesktop/*.tmp
+AiChatDesktop/*.migration.tmp

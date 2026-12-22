@@ -3,36 +3,62 @@
 namespace AiChatDesktop.Models;
 
 /// <summary>
-/// Описание возможностей моделей (читается из model-capabilities.json).
+/// Описания возможностей моделей, настраиваемые через model-capabilities.json.
+/// Возможности разделены по API-формату и маршруту запроса, поскольку один и тот же
+/// model id не гарантирует одинаковую поддержку инструментов у разных шлюзов.
 /// </summary>
 public class ModelCapabilities
 {
-	/// <summary>
-	/// Паттерны (с поддержкой *) для моделей, поддерживающих веб-поиск.
-	/// Проверяются и полный id (например, "anthropic/claude-opus-5-5"),
-	/// и короткое имя после слэша ("claude-opus-5-5").
-	/// </summary>
-	[JsonPropertyName("webSearchPatterns")]
-	public List<string> WebSearchPatterns
-	{
-		get;
-		set;
-	} = new();
+	[JsonPropertyName("anthropicWebSearchPatterns")]
+	public List<string>? AnthropicWebSearchPatterns { get; set; }
+
+	[JsonPropertyName("openAiResponsesWebSearchPatterns")]
+	public List<string>? OpenAiResponsesWebSearchPatterns { get; set; }
+
+	[JsonPropertyName("openAiChatCompletionsWebSearchPatterns")]
+	public List<string>? OpenAiChatCompletionsWebSearchPatterns { get; set; }
 
 	/// <summary>
-	/// Возвращает набор паттернов по умолчанию.
+	/// Старое общее поле оставлено только для обнаружения устаревшей конфигурации.
+	/// Оно не используется для принятия решения, так как не указывает формат API.
+	/// </summary>
+	[JsonPropertyName("webSearchPatterns")]
+	public List<string>? LegacyWebSearchPatterns { get; set; }
+
+	/// <summary>
+	/// Набор значений по умолчанию для актуальной схемы.
 	/// </summary>
 	public static ModelCapabilities CreateDefault()
 	{
 		return new ModelCapabilities
 		{
-			WebSearchPatterns = new List<string>
+			AnthropicWebSearchPatterns = new List<string>
 			{
-				"claude-*",
-				"gpt-*",
+				"claude-*"
+			},
+			OpenAiResponsesWebSearchPatterns = new List<string>
+			{
+				"gpt-5*"
+			},
+			OpenAiChatCompletionsWebSearchPatterns = new List<string>
+			{
 				"deepseek-v4-pro*",
 				"deepseek-v4.1-flash*"
 			}
 		};
 	}
+
+	/// <summary>
+	/// Позволяет отличить новую схему с явно пустыми списками от старого файла,
+	/// в котором новые поля отсутствуют.
+	/// </summary>
+	public bool HasNewSchema =>
+		AnthropicWebSearchPatterns is not null
+		|| OpenAiResponsesWebSearchPatterns is not null
+		|| OpenAiChatCompletionsWebSearchPatterns is not null;
+
+	public bool HasAnyProviderPatterns =>
+		(AnthropicWebSearchPatterns?.Count ?? 0) > 0
+		|| (OpenAiResponsesWebSearchPatterns?.Count ?? 0) > 0
+		|| (OpenAiChatCompletionsWebSearchPatterns?.Count ?? 0) > 0;
 }

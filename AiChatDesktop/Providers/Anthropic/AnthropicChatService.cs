@@ -4,6 +4,7 @@ using AiChatDesktop.Models.Dto;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Providers.Anthropic.Dto;
+using AiChatDesktop.Providers.Anthropic.Infrastructure;
 using AiChatDesktop.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
@@ -14,7 +15,7 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.Anthropic;
 
 /// <summary>
-/// Реализация <see cref="IChatCompletionService"/>.
+/// Реализация IChatCompletionService для Anthropic Messages API.
 /// </summary>
 public class AnthropicChatService : IChatCompletionService
 {
@@ -25,18 +26,18 @@ public class AnthropicChatService : IChatCompletionService
 
 	private readonly HttpClient _httpClient;
 	private readonly ISettingsService _settingsService;
+	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<AnthropicChatService> _logger;
 
-	/// <summary>
-	/// Создаёт сервис с зависимостями.
-	/// </summary>
 	public AnthropicChatService(
 		HttpClient httpClient,
 		ISettingsService settingsService,
+		IModelCapabilitiesService modelCapabilities,
 		ILogger<AnthropicChatService> logger)
 	{
 		_httpClient = httpClient;
 		_settingsService = settingsService;
+		_modelCapabilities = modelCapabilities;
 		_logger = logger;
 	}
 
@@ -49,26 +50,62 @@ public class AnthropicChatService : IChatCompletionService
 		[EnumeratorCancellation] CancellationToken cancellationToken)
 	{
 		var settings = _settingsService.Load();
+
+		if (enableWebSearch && !_modelCapabilities.SupportsWebSearch(
+			model,
+			ProviderType.Anthropic,
+			settings.ApiSource))
+		{
+			throw new ApiException(
+				$"Веб-поиск не настроен для модели '{model}' и выбранного Anthropic API-маршрута.");
+		}
+
 		var request = BuildRequest(messages, model, systemPrompt, enableWebSearch);
 		var url = BuildUrl(settings);
 
 		using var httpRequest = CreateHttpRequest(url, settings.ApiKey, request);
 		using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+		var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
-		await foreach (var streamEvent in SseParser.ParseAsync(
-			await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
-			cancellationToken).ConfigureAwait(false))
+		var thinkingParser = new ThinkingTagStreamParser();
+		var receivedTerminalEvent = false;
+
+		await foreach (var streamEvent in SseParser.ParseAsync(stream, cancellationToken).ConfigureAwait(false))
 		{
 			_logger.LogDebug(
-				"SSE event={EventType} data={Data}",
+				"Anthropic SSE event={EventType}, dataLength={DataLength}",
 				streamEvent.EventType,
-				streamEvent.Data);
+				streamEvent.Data.Length);
 
-			var chunk = TryExtractChunk(streamEvent);
-			if (chunk is not null)
+			var eventType = GetEventType(streamEvent);
+
+			if (eventType == "error")
+			{
+				throw new ApiException(
+					$"Anthropic API вернул ошибку в потоке: {GetStreamErrorMessage(streamEvent)}");
+			}
+
+			if (eventType == "message_stop" || streamEvent.Data == "[DONE]")
+			{
+				receivedTerminalEvent = true;
+				foreach (var finalChunk in thinkingParser.Complete())
+				{
+					yield return finalChunk;
+				}
+
+				break;
+			}
+
+			foreach (var chunk in ExtractChunks(streamEvent, thinkingParser))
 			{
 				yield return chunk;
 			}
+		}
+
+		if (!receivedTerminalEvent && !cancellationToken.IsCancellationRequested)
+		{
+			throw new ApiException(
+				"Поток Anthropic завершился без события message_stop. Ответ может быть неполным.");
 		}
 	}
 
@@ -86,9 +123,9 @@ public class AnthropicChatService : IChatCompletionService
 			Stream = true
 		};
 
-		if (model.Contains("claude-opus-4-6", StringComparison.OrdinalIgnoreCase) ||
-			model.Contains("claude-sonnet-4-6", StringComparison.OrdinalIgnoreCase) ||
-			model.Contains("claude-opus-5", StringComparison.OrdinalIgnoreCase))
+		if (model.Contains("claude-opus-4-6", StringComparison.OrdinalIgnoreCase)
+			|| model.Contains("claude-sonnet-4-6", StringComparison.OrdinalIgnoreCase)
+			|| model.Contains("claude-opus-5", StringComparison.OrdinalIgnoreCase))
 		{
 			request.Thinking = new AnthropicThinking
 			{
@@ -98,10 +135,10 @@ public class AnthropicChatService : IChatCompletionService
 			request.OutputConfig = new AnthropicOutputConfig { Effort = "medium" };
 			request.ReasoningEffort = "medium";
 		}
-		else if (model.Contains("claude-3-7", StringComparison.OrdinalIgnoreCase) ||
-				 model.Contains("claude-opus-4", StringComparison.OrdinalIgnoreCase) ||
-				 model.Contains("claude-sonnet-4", StringComparison.OrdinalIgnoreCase) ||
-				 model.Contains("claude-haiku-4", StringComparison.OrdinalIgnoreCase))
+		else if (model.Contains("claude-3-7", StringComparison.OrdinalIgnoreCase)
+				 || model.Contains("claude-opus-4", StringComparison.OrdinalIgnoreCase)
+				 || model.Contains("claude-sonnet-4", StringComparison.OrdinalIgnoreCase)
+				 || model.Contains("claude-haiku-4", StringComparison.OrdinalIgnoreCase))
 		{
 			request.Thinking = new AnthropicThinking
 			{
@@ -112,43 +149,22 @@ public class AnthropicChatService : IChatCompletionService
 
 		if (enableWebSearch)
 		{
-			bool isDeepSeek = model.Contains("deepseek", StringComparison.OrdinalIgnoreCase);
-
-			string toolType;
-			string toolName;
-
-			if (isDeepSeek)
-			{
-				toolType = "deepseek_web_search";
-				toolName = "deepseek_web_search";
-			}
-			else
-			{
-				toolType = (model.Contains("claude-opus-4-6", StringComparison.OrdinalIgnoreCase) ||
-							model.Contains("claude-sonnet-4-6", StringComparison.OrdinalIgnoreCase) ||
-							model.Contains("claude-opus-5", StringComparison.OrdinalIgnoreCase))
-					? "web_search_20260209"
-					: "web_search_20250305";
-				toolName = "web_search";
-			}
-
 			request.Tools = new List<AnthropicTool>
 			{
-				new AnthropicTool
+				new()
 				{
-					Type = toolType,
-					Name = toolName
+                    Type = "web_search_20250305",
+					Name = "web_search"
 				}
 			};
 		}
 
 		foreach (var message in messages)
 		{
-			var content = BuildContent(message);
 			request.Messages.Add(new AnthropicMessage
 			{
 				Role = message.Role == MessageRole.User ? "user" : "assistant",
-				Content = content
+				Content = BuildContent(message)
 			});
 		}
 
@@ -191,8 +207,7 @@ public class AnthropicChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + AnthropicConstants.ProxyMessagesPath;
 		}
 
-		var baseUrl = settings.BaseUrl.TrimEnd('/');
-		return baseUrl + AnthropicConstants.DirectMessagesPath;
+		return settings.BaseUrl.TrimEnd('/') + AnthropicConstants.DirectMessagesPath;
 	}
 
 	private static HttpRequestMessage CreateHttpRequest(
@@ -205,16 +220,14 @@ public class AnthropicChatService : IChatCompletionService
 		request.Headers.Add(AnthropicConstants.HeaderVersion, AnthropicConstants.ApiVersion);
 
 		var beta = AnthropicConstants.PromptCachingBeta;
-
 		if (!string.IsNullOrWhiteSpace(body.Model)
 			&& body.Model.Contains("claude-3-7", StringComparison.OrdinalIgnoreCase))
 		{
-			beta = beta + "," + AnthropicConstants.InterleavedThinkingBeta;
+			beta += "," + AnthropicConstants.InterleavedThinkingBeta;
 		}
 
 		request.Headers.Add(AnthropicConstants.HeaderBeta, beta);
 		request.Content = JsonContent.Create(body);
-
 		return request;
 	}
 
@@ -232,97 +245,155 @@ public class AnthropicChatService : IChatCompletionService
 			return response;
 		}
 
-		var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-		_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+		try
+		{
+			var errorBody = await response.Content
+				.ReadAsStringAsync(cancellationToken)
+				.ConfigureAwait(false);
+			_logger.LogError("Anthropic API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
 
-		throw new ApiException(
-			$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
-			(int)response.StatusCode);
+			throw new ApiException(
+				$"Anthropic API вернул ошибку {(int)response.StatusCode}: {errorBody}",
+				(int)response.StatusCode);
+		}
+		finally
+		{
+			response.Dispose();
+		}
 	}
 
-	private static StreamChunk? TryExtractChunk(StreamEvent streamEvent)
+	private IReadOnlyList<StreamChunk> ExtractChunks(
+		StreamEvent streamEvent,
+		ThinkingTagStreamParser thinkingParser)
 	{
-		if (string.IsNullOrWhiteSpace(streamEvent.Data))
+		if (string.IsNullOrWhiteSpace(streamEvent.Data)
+			|| streamEvent.EventType.Equals("ping", StringComparison.OrdinalIgnoreCase))
 		{
-			return null;
+			return Array.Empty<StreamChunk>();
 		}
 
 		try
 		{
-			if (streamEvent.EventType == ContentBlockDeltaEvent)
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			var root = document.RootElement;
+			if (root.ValueKind != JsonValueKind.Object)
 			{
-				using var document = JsonDocument.Parse(streamEvent.Data);
-				if (!document.RootElement.TryGetProperty("delta", out var delta))
-				{
-					return null;
-				}
+				return Array.Empty<StreamChunk>();
+			}
 
-				if (!delta.TryGetProperty("type", out var typeElement))
-				{
-					return null;
-				}
+			var eventType = GetStringProperty(root, "type") ?? streamEvent.EventType;
 
-				var type = typeElement.GetString();
-
-				if (type == ThinkingDeltaType
-					&& delta.TryGetProperty("thinking", out var thinkingElement))
+			if (eventType == ContentBlockDeltaEvent
+				&& root.TryGetProperty("delta", out var delta)
+				&& delta.ValueKind == JsonValueKind.Object)
+			{
+				var deltaType = GetStringProperty(delta, "type");
+				if (deltaType == ThinkingDeltaType)
 				{
-					var thinking = thinkingElement.GetString();
-					if (!string.IsNullOrEmpty(thinking))
-					{
-						return new StreamChunk
+					var thinking = GetStringProperty(delta, "thinking");
+					return string.IsNullOrEmpty(thinking)
+						? Array.Empty<StreamChunk>()
+						: new[]
 						{
-							Type = StreamChunkType.Reasoning,
-							Text = thinking
+							new StreamChunk { Type = StreamChunkType.Reasoning, Text = thinking }
 						};
-					}
 				}
-				else if (type == TextDeltaType
-						 && delta.TryGetProperty("text", out var textElement))
+
+				if (deltaType == TextDeltaType)
 				{
-					var text = textElement.GetString();
-					if (!string.IsNullOrEmpty(text))
-					{
-						var xmlThinking = TryExtractXmlThinking(ref text);
-						if (xmlThinking != null)
-						{
-							return xmlThinking;
-						}
-						return new StreamChunk
-						{
-							Type = StreamChunkType.Content,
-							Text = text
-						};
-					}
+					var text = GetStringProperty(delta, "text");
+					return string.IsNullOrEmpty(text)
+						? Array.Empty<StreamChunk>()
+						: thinkingParser.Append(text);
 				}
 			}
-			else
+
+			if (root.TryGetProperty("choices", out var choices)
+				&& choices.ValueKind == JsonValueKind.Array
+				&& choices.GetArrayLength() > 0
+				&& choices[0].ValueKind == JsonValueKind.Object
+				&& choices[0].TryGetProperty("delta", out var legacyDelta)
+				&& legacyDelta.ValueKind == JsonValueKind.Object)
+			{
+				var result = new List<StreamChunk>();
+				var reasoning = GetStringProperty(legacyDelta, "reasoning_content")
+					?? GetStringProperty(legacyDelta, "reasoning");
+				var content = GetStringProperty(legacyDelta, "content");
+
+				if (!string.IsNullOrEmpty(reasoning))
+				{
+					result.Add(new StreamChunk
+					{
+						Type = StreamChunkType.Reasoning,
+						Text = reasoning
+					});
+				}
+
+				if (!string.IsNullOrEmpty(content))
+				{
+					result.AddRange(thinkingParser.Append(content));
+				}
+
+				return result;
+			}
+
+			return Array.Empty<StreamChunk>();
+		}
+		catch (JsonException ex)
+		{
+			_logger.LogWarning(
+				ex,
+				"Пропущено SSE-событие Anthropic с некорректным JSON (event={EventType}, длина: {Length}).",
+				streamEvent.EventType,
+				streamEvent.Data.Length);
+
+			if (streamEvent.EventType.Equals(ContentBlockDeltaEvent, StringComparison.OrdinalIgnoreCase))
+			{
+				throw new ApiException("Anthropic API прислал некорректное событие content_block_delta.", ex);
+			}
+
+			return Array.Empty<StreamChunk>();
+		}
+	}
+
+	private static string GetEventType(StreamEvent streamEvent)
+	{
+		if (!string.IsNullOrWhiteSpace(streamEvent.Data))
+		{
+			try
 			{
 				using var document = JsonDocument.Parse(streamEvent.Data);
-				if (document.RootElement.TryGetProperty("choices", out var choices)
-					&& choices.GetArrayLength() > 0)
+				return GetStringProperty(document.RootElement, "type") ?? streamEvent.EventType;
+			}
+			catch (JsonException)
+			{
+			}
+		}
+
+		return streamEvent.EventType;
+	}
+
+	private static string GetStreamErrorMessage(StreamEvent streamEvent)
+	{
+		try
+		{
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			var root = document.RootElement;
+
+			if (root.ValueKind == JsonValueKind.Object
+				&& root.TryGetProperty("error", out var error)
+				&& error.ValueKind == JsonValueKind.Object)
+			{
+				var message = GetStringProperty(error, "message");
+				var type = GetStringProperty(error, "type");
+				if (!string.IsNullOrWhiteSpace(message))
 				{
-					var delta = choices[0].GetProperty("delta");
+					return string.IsNullOrWhiteSpace(type) ? message : $"{type}: {message}";
+				}
 
-					if (delta.TryGetProperty("reasoning_content", out var reasoning)
-						&& !string.IsNullOrEmpty(reasoning.GetString()))
-					{
-						return new StreamChunk
-						{
-							Type = StreamChunkType.Reasoning,
-							Text = reasoning.GetString()
-						};
-					}
-
-					if (delta.TryGetProperty("content", out var content)
-						&& !string.IsNullOrEmpty(content.GetString()))
-					{
-						return new StreamChunk
-						{
-							Type = StreamChunkType.Content,
-							Text = content.GetString()
-						};
-					}
+				if (!string.IsNullOrWhiteSpace(type))
+				{
+					return type;
 				}
 			}
 		}
@@ -330,40 +401,18 @@ public class AnthropicChatService : IChatCompletionService
 		{
 		}
 
-		return null;
+		return "причина не указана";
 	}
 
-	private static StreamChunk? TryExtractXmlThinking(ref string text)
+	private static string? GetStringProperty(JsonElement element, string propertyName)
 	{
-		const string openTag = "<thinking>";
-		const string closeTag = "</thinking>";
-
-		int start = text.IndexOf(openTag, StringComparison.OrdinalIgnoreCase);
-		if (start == -1)
+		if (element.ValueKind == JsonValueKind.Object
+			&& element.TryGetProperty(propertyName, out var property)
+			&& property.ValueKind == JsonValueKind.String)
 		{
-			return null;
+			return property.GetString();
 		}
 
-		int end = text.IndexOf(closeTag, start, StringComparison.OrdinalIgnoreCase);
-		if (end == -1)
-		{
-			return null;
-		}
-
-		string thinkingText = text
-			.Substring(start + openTag.Length, end - (start + openTag.Length))
-			.Trim();
-		text = text.Remove(start, (end + closeTag.Length) - start).Trim();
-
-		if (string.IsNullOrWhiteSpace(thinkingText))
-		{
-			return null;
-		}
-
-		return new StreamChunk
-		{
-			Type = StreamChunkType.Reasoning,
-			Text = thinkingText
-		};
+		return null;
 	}
 }
