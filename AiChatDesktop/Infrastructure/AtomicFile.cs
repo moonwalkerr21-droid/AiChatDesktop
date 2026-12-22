@@ -5,8 +5,6 @@ namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
 /// Атомарная запись небольших файлов конфигурации в том же каталоге.
-/// Сначала полностью записывает временный файл, сбрасывает его на диск,
-/// затем заменяет целевой файл одной операцией файловой системы.
 /// </summary>
 public static class AtomicFile
 {
@@ -16,14 +14,15 @@ public static class AtomicFile
 		ArgumentNullException.ThrowIfNull(contents);
 
 		var fullPath = Path.GetFullPath(path);
-		var directory = Path.GetDirectoryName(fullPath)
-			?? throw new InvalidOperationException("Не удалось определить каталог целевого файла.");
+		var directory = Path.GetDirectoryName(fullPath);
+		if (directory == null)
+		{
+			throw new InvalidOperationException("Не удалось определить каталог целевого файла.");
+		}
 
 		Directory.CreateDirectory(directory);
 
-		var temporaryPath = Path.Combine(
-			directory,
-			$".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+		var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
 
 		try
 		{
@@ -70,10 +69,7 @@ public static class AtomicFile
 					File.Delete(temporaryPath);
 				}
 			}
-			catch
-			{
-				// Не маскируем исходную ошибку записи из-за временного файла.
-			}
+			catch {}
 		}
 	}
 }

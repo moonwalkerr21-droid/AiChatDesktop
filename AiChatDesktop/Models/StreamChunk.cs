@@ -1,5 +1,8 @@
 ﻿namespace AiChatDesktop.Models;
 
+/// <summary>
+/// Тип стриминга.
+/// </summary>
 public enum StreamChunkType
 {
     Content,
@@ -7,7 +10,7 @@ public enum StreamChunkType
 }
 
 /// <summary>
-/// Фрагмент стриминга (обычный ответ или размышления).
+/// Фрагмент стриминга.
 /// </summary>
 public class StreamChunk
 {

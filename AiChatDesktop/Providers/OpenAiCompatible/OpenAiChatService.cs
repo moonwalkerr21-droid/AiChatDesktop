@@ -15,8 +15,7 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.OpenAiCompatible;
 
 /// <summary>
-/// Реализация IChatCompletionService для OpenAI-совместимых API.
-/// Для ProxyAPI с веб-поиском используется Responses API.
+/// Реализация <see cref="IChatCompletionService"/>.
 /// </summary>
 public class OpenAiChatService : IChatCompletionService
 {
@@ -25,6 +24,13 @@ public class OpenAiChatService : IChatCompletionService
 	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<OpenAiChatService> _logger;
 
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="OpenAiChatService"/>.
+	/// </summary>
+	/// <param name="httpClient">HTTP клиент.</param>
+	/// <param name="settingsService">Сервис настроек.</param>
+	/// <param name="modelCapabilities">Сервис возможностей модели.</param>
+	/// <param name="logger">Логгер.</param>
 	public OpenAiChatService(
 		HttpClient httpClient,
 		ISettingsService settingsService,
@@ -52,14 +58,14 @@ public class OpenAiChatService : IChatCompletionService
 			ProviderType.OpenAiCompatible,
 			settings.ApiSource))
 		{
-			throw new ApiException(
-				$"Веб-поиск не настроен для модели '{model}' и выбранного API-маршрута.");
+			throw new ApiException($"Веб-поиск не настроен для модели '{model}' и выбранного API-маршрута.");
 		}
 
 		if (enableWebSearch && settings.ApiSource == ApiSourceType.ProxyApi)
 		{
-			await foreach (var chunk in StreamResponsesAsync(
-				messages, model, systemPrompt, settings, cancellationToken).ConfigureAwait(false))
+			var chunks = StreamResponsesAsync(messages, model, systemPrompt, settings, cancellationToken).ConfigureAwait(false);
+
+			await foreach (var chunk in chunks)
 			{
 				yield return chunk;
 			}
@@ -96,8 +102,6 @@ public class OpenAiChatService : IChatCompletionService
 
 			if (HasChatCompletionsFinishReason(streamEvent))
 			{
-				// Некоторые совместимые шлюзы закрывают соединение сразу после
-				// finish_reason и не отправляют дополнительный маркер [DONE].
 				completed = true;
 				break;
 			}
@@ -112,7 +116,7 @@ public class OpenAiChatService : IChatCompletionService
 	}
 
 	/// <summary>
-	/// Потоковое чтение ответа через Responses API (/v1/responses).
+	/// Потоковое чтение ответа через Responses API.
 	/// </summary>
 	private async IAsyncEnumerable<StreamChunk> StreamResponsesAsync(
 		IReadOnlyList<Message> messages,
@@ -141,20 +145,17 @@ public class OpenAiChatService : IChatCompletionService
 
 			if (terminalType == "response.failed")
 			{
-				throw new ApiException(
-					$"Responses API не смог завершить ответ: {GetApiErrorMessage(streamEvent)}");
+				throw new ApiException($"Responses API не смог завершить ответ: {GetApiErrorMessage(streamEvent)}");
 			}
 
 			if (terminalType == "response.incomplete")
 			{
-				throw new ApiException(
-					$"Responses API завершил ответ не полностью: {GetResponsesIncompleteReason(streamEvent)}");
+				throw new ApiException($"Responses API завершил ответ не полностью: {GetResponsesIncompleteReason(streamEvent)}");
 			}
 
 			if (terminalType == "error")
 			{
-				throw new ApiException(
-					$"Responses API вернул ошибку в потоке: {GetApiErrorMessage(streamEvent)}");
+				throw new ApiException($"Responses API вернул ошибку в потоке: {GetApiErrorMessage(streamEvent)}");
 			}
 
 			var chunk = TryExtractResponsesChunk(streamEvent);
@@ -277,8 +278,6 @@ public class OpenAiChatService : IChatCompletionService
 				?? GetStringProperty(delta, "reasoning");
 			var content = GetStringProperty(delta, "content");
 
-			// Некоторые провайдеры присылают reasoning и content в одной delta.
-			// Не отбрасываем content только потому, что reasoning тоже присутствует.
 			if (!string.IsNullOrEmpty(reasoning))
 			{
 				chunks.Add(new StreamChunk
@@ -345,10 +344,7 @@ public class OpenAiChatService : IChatCompletionService
 				}
 			}
 		}
-		catch (JsonException)
-		{
-			// Некорректный JSON будет обработан основным парсером как ошибка.
-		}
+		catch (JsonException) {}
 
 		return false;
 	}
@@ -452,8 +448,6 @@ public class OpenAiChatService : IChatCompletionService
 					streamEvent.Data.Length);
 				throw new ApiException("Responses API прислал некорректный фрагмент ответа.", ex);
 			}
-
-			// Незнакомые события прокси могут иметь собственный формат.
 		}
 
 		return null;
@@ -558,8 +552,6 @@ public class OpenAiChatService : IChatCompletionService
 			return true;
 		}
 
-		// Некоторые OpenAI-совместимые шлюзы не выставляют SSE event/type,
-		// но присылают объект error в JSON-теле события.
 		if (TryParseJson(streamEvent.Data, out var document))
 		{
 			using (document)

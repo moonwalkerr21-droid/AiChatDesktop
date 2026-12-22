@@ -5,14 +5,51 @@ using System.Text.RegularExpressions;
 
 namespace AiChatDesktop.Models;
 
+/// <summary>
+/// Представляет часть сообщения.
+/// </summary>
 public class MessagePart
 {
-	public bool IsCode { get; set; }
-	public string Language { get; set; } = string.Empty;
-	public string Content { get; set; } = string.Empty;
-	public bool IsUser { get; set; }
+	/// <summary>
+	/// Флаг, обозначающий, является ли часть сообщения кодом.
+	/// </summary>
+	public bool IsCode 
+	{ 
+		get; 
+		set; 
+	}
+
+	/// <summary>
+	/// Язык программирования.
+	/// </summary>
+	public string Language 
+	{ 
+		get; 
+		set; 
+	} = string.Empty;
+
+	/// <summary>
+	/// Контент сообщения.
+	/// </summary>
+	public string Content 
+	{ 
+		get; 
+		set; 
+	} = string.Empty;
+
+	/// <summary>
+	/// Флаг, отображающий, является ли сообщение от пользователя.
+	/// </summary>
+	public bool IsUser 
+	{ 
+		get; 
+		set; 
+	}
 }
 
+/// <summary>
+/// Представляет сообщение.
+/// </summary>
 public class Message : INotifyPropertyChanged
 {
 	private string _text = string.Empty;
@@ -27,9 +64,32 @@ public class Message : INotifyPropertyChanged
 
 	private List<MessagePart> _parts = new();
 
-	public Guid Id { get; set; } = Guid.NewGuid();
-	public Guid ChatId { get; set; }
-	public MessageRole Role { get; set; }
+	/// <summary>
+	/// Идентификатор сообщения.
+	/// </summary>
+	public Guid Id 
+	{ 
+		get; 
+		set; 
+	} = Guid.NewGuid();
+
+	/// <summary>
+	/// Идентификатор чата.
+	/// </summary>
+	public Guid ChatId 
+	{ 
+		get; 
+		set; 
+	}
+
+	/// <summary>
+	/// Роль отправителя.
+	/// </summary>
+	public MessageRole Role 
+	{ 
+		get; 
+		set; 
+	}
 
 	/// <summary>
 	/// Флаг режима редактирования — состояние интерфейса, не сохраняется в БД.
@@ -134,8 +194,17 @@ public class Message : INotifyPropertyChanged
 		}
 	}
 
-	public List<Attachment> Attachments { get; set; } = new();
-	public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+	public List<Attachment> Attachments 
+	{ 
+		get; 
+		set; 
+	} = new();
+
+	public DateTime CreatedAt 
+	{ 
+		get; 
+		set; 
+	} = DateTime.UtcNow;
 
 	public event PropertyChangedEventHandler? PropertyChanged;
 

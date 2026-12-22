@@ -56,7 +56,6 @@ public partial class PromptInputViewModel : ObservableObject
 
 	/// <summary>
 	/// Совместимый вызов для мест, где провайдер не передаётся явно.
-	/// Основной сценарий использует перегрузку с provider и apiSource.
 	/// </summary>
 	public void SetCurrentModel(string? modelId)
 	{
@@ -71,8 +70,7 @@ public partial class PromptInputViewModel : ObservableObject
 	}
 
 	/// <summary>
-	/// Устанавливает модель текущего чата и определяет поддержку веб-поиска
-	/// для фактической пары провайдер/источник API.
+	/// Устанавливает модель текущего чата и определяет поддержку веб-поиска.
 	/// </summary>
 	public void SetCurrentModel(string? modelId, ProviderType provider, ApiSourceType apiSource)
 	{
@@ -97,8 +95,6 @@ public partial class PromptInputViewModel : ObservableObject
 
 	/// <summary>
 	/// Проверяет ограничения коллекции и добавляет файл.
-	/// Дополнительная проверка находится во ViewModel, чтобы ограничение
-	/// соблюдалось не только при загрузке через WPF-контрол.
 	/// </summary>
 	public bool TryAddAttachment(Attachment? attachment)
 	{
@@ -133,8 +129,7 @@ public partial class PromptInputViewModel : ObservableObject
 	}
 
 	/// <summary>
-	/// Позволяет code-behind показать пользователю причину, по которой файл
-	/// невозможно прикрепить или прочитать.
+	/// Позволяет code-behind показать пользователю причину, по которой файл невозможно прикрепить или прочитать.
 	/// </summary>
 	public void ReportAttachmentError(string message)
 	{

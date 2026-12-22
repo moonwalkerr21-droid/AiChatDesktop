@@ -12,7 +12,6 @@ namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
 /// Логика взаимодействия для PromptInputControl.xaml.
-/// Чтение вложений выполняется асинхронно, без блокировки UI-потока.
 /// </summary>
 public partial class PromptInputControl : UserControl
 {
@@ -122,8 +121,6 @@ public partial class PromptInputControl : UserControl
 				FileReadBufferSize,
 				FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-			// Проверяем фактический открытый поток, а не FileInfo до открытия:
-			// так уменьшается окно между проверкой размера и чтением файла.
 			if (fileStream.Length > MaxAttachmentSizeBytes)
 			{
 				viewModel.ReportAttachmentError(

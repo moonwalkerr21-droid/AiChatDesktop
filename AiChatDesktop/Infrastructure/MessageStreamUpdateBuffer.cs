@@ -5,8 +5,7 @@ using System.Windows.Threading;
 namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
-/// Собирает мелкие SSE-фрагменты и обновляет модель сообщения ограниченное число
-/// раз в секунду. Все изменения Message выполняются в WPF Dispatcher.
+/// Собирает мелкие SSE-фрагменты и обновляет модель сообщения ограниченное число раз в секунду.
 /// </summary>
 internal sealed class MessageStreamUpdateBuffer : IDisposable
 {
@@ -34,8 +33,7 @@ internal sealed class MessageStreamUpdateBuffer : IDisposable
 	}
 
 	/// <summary>
-	/// Добавляет входящий фрагмент в соответствующий буфер. Метод безопасно
-	/// вызывается и не из UI-потока — запись будет перенесена в Dispatcher.
+	/// Добавляет входящий фрагмент в соответствующий буфер.
 	/// </summary>
 	public void Append(StreamChunk chunk)
 	{

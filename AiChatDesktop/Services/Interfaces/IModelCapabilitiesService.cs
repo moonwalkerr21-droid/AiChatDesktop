@@ -9,8 +9,6 @@ public interface IModelCapabilitiesService
 {
 	/// <summary>
 	/// Совместимый общий запрос: проверяет наличие любого правила веб-поиска.
-	/// Для принятия решения об отображении/отправке веб-поиска используйте
-	/// перегрузку с provider и apiSource.
 	/// </summary>
 	bool SupportsWebSearch(string? modelId);
 

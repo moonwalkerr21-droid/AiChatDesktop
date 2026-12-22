@@ -6,7 +6,9 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AiChatDesktop.ViewModels;
 
-/// <summary>ViewModel окна настроек.</summary>
+/// <summary>
+/// ViewModel окна настроек.
+/// </summary>
 public partial class SettingsViewModel : ObservableObject
 {
 	private readonly ISettingsService _settingsService;

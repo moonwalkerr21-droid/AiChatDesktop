@@ -12,8 +12,7 @@ using System.Text.Json;
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Читает/сохраняет пользовательские настройки. API-ключ шифруется до записи
-/// и расшифровывается только при загрузке в память приложения.
+/// Читает/сохраняет пользовательские настройки.
 /// </summary>
 public class SettingsService : ISettingsService
 {
@@ -40,7 +39,9 @@ public class SettingsService : ISettingsService
 		public string? ApiKeyProtection { get; set; }
 	}
 
-	/// <summary>Определяет путь к пользовательскому settings.json рядом с приложением.</summary>
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="SettingsService"/>.
+	/// </summary>
 	public SettingsService()
 	{
 		_settingsPath = Path.Combine(AppContext.BaseDirectory, SettingsFileName);
@@ -68,8 +69,6 @@ public class SettingsService : ISettingsService
 				SystemPrompt = persisted.SystemPrompt ?? string.Empty
 			};
 
-			// Старый формат содержал обычный ApiKey и не имел маркера защиты.
-			// Считаем его legacy plaintext и сразу переводим на DPAPI.
 			if (string.IsNullOrWhiteSpace(persisted.ApiKeyProtection))
 			{
 				settings.ApiKey = persisted.ApiKey ?? string.Empty;
@@ -101,8 +100,6 @@ public class SettingsService : ISettingsService
 						}
 						catch (Exception ex) when (ex is CryptographicException or Win32Exception)
 						{
-							// Настройки остальных полей доступны даже при переносе
-							// на другой Windows-профиль. Ключ можно ввести заново.
 							settings.ApiKey = string.Empty;
 							settings.ApiKeyWarning =
 								"Не удалось расшифровать сохранённый API-ключ. Возможно, приложение перенесено в другой профиль Windows. Введите ключ заново и сохраните настройки.";

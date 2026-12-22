@@ -4,7 +4,9 @@ using System.Windows.Data;
 
 namespace AiChatDesktop.Converters;
 
-/// <summary>Конвертер перечислений для отображения в пользовательском интерфейсе.</summary>
+/// <summary>
+/// Конвертер перечислений для отображения в пользовательском интерфейсе.
+/// </summary>
 public class EnumDisplayConverter : IValueConverter
 {
 	public object Convert(object value, Type targetType, object parameter, CultureInfo culture)

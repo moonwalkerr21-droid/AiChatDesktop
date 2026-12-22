@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Загружает правила возможностей моделей из model-capabilities.json.
+/// Реализует <see cref="IModelCapabilitiesService"/>.
 /// </summary>
 public class ModelCapabilitiesService : IModelCapabilitiesService
 {
@@ -28,6 +28,10 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 	private readonly IReadOnlyList<Regex> _openAiResponsesWebSearchRegexes;
 	private readonly IReadOnlyList<Regex> _openAiChatCompletionsWebSearchRegexes;
 
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="ModelCapabilitiesService"/>.
+	/// </summary>
+	/// <param name="logger">Логгер.</param>
 	public ModelCapabilitiesService(ILogger<ModelCapabilitiesService> logger)
 	{
 		_logger = logger;
@@ -106,9 +110,6 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 				return ModelCapabilities.CreateDefault();
 			}
 
-			// Если новые поля отсутствуют, это старый формат файла. В этом случае
-			// мигрируем legacy-правила. Если новые поля присутствуют, даже пустые
-			// списки считаются явной настройкой пользователя и не заменяются defaults.
 			if (!parsed.HasNewSchema)
 			{
 				var migrated = MigrateLegacyPatterns(parsed.LegacyWebSearchPatterns);
@@ -247,10 +248,7 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 						return true;
 					}
 				}
-				catch (RegexMatchTimeoutException)
-				{
-					// Неподходящий/слишком сложный шаблон не должен ломать запуск чата.
-				}
+				catch (RegexMatchTimeoutException) {}
 			}
 		}
 

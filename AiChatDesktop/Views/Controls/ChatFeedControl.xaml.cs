@@ -114,8 +114,6 @@ public partial class ChatFeedControl : UserControl
 
 		if (e.Action == NotifyCollectionChangedAction.Reset)
 		{
-			// Для Reset .NET обычно не предоставляет OldItems. Поэтому явно
-			// сверяем подписки со всей новой коллекцией и снимаем старые.
 			SynchronizeMessageSubscriptions();
 			_isNearBottom = true;
 			QueueScrollToEnd(force: true);
@@ -188,8 +186,6 @@ public partial class ChatFeedControl : UserControl
 		{
 			_scrollToEndQueued = false;
 
-			// Пользователь мог успеть прокрутить историю вверх, пока операция
-			// ожидала Dispatcher. Не перехватываем прокрутку в таком случае.
 			if (!IsLoaded || (!force && !_isNearBottom))
 			{
 				return;

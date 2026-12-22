@@ -3,27 +3,40 @@
 namespace AiChatDesktop.Models;
 
 /// <summary>
-/// Описания возможностей моделей, настраиваемые через model-capabilities.json.
-/// Возможности разделены по API-формату и маршруту запроса, поскольку один и тот же
-/// model id не гарантирует одинаковую поддержку инструментов у разных шлюзов.
+/// Описания возможностей моделей.
 /// </summary>
 public class ModelCapabilities
 {
 	[JsonPropertyName("anthropicWebSearchPatterns")]
-	public List<string>? AnthropicWebSearchPatterns { get; set; }
+	public List<string>? AnthropicWebSearchPatterns 
+	{ 
+		get; 
+		set; 
+	}
 
 	[JsonPropertyName("openAiResponsesWebSearchPatterns")]
-	public List<string>? OpenAiResponsesWebSearchPatterns { get; set; }
+	public List<string>? OpenAiResponsesWebSearchPatterns 
+	{ 
+		get; 
+		set; 
+	}
 
 	[JsonPropertyName("openAiChatCompletionsWebSearchPatterns")]
-	public List<string>? OpenAiChatCompletionsWebSearchPatterns { get; set; }
+	public List<string>? OpenAiChatCompletionsWebSearchPatterns 
+	{ 
+		get; 
+		set; 
+	}
 
 	/// <summary>
 	/// Старое общее поле оставлено только для обнаружения устаревшей конфигурации.
-	/// Оно не используется для принятия решения, так как не указывает формат API.
 	/// </summary>
 	[JsonPropertyName("webSearchPatterns")]
-	public List<string>? LegacyWebSearchPatterns { get; set; }
+	public List<string>? LegacyWebSearchPatterns 
+	{ 
+		get; 
+		set; 
+	}
 
 	/// <summary>
 	/// Набор значений по умолчанию для актуальной схемы.
@@ -49,8 +62,7 @@ public class ModelCapabilities
 	}
 
 	/// <summary>
-	/// Позволяет отличить новую схему с явно пустыми списками от старого файла,
-	/// в котором новые поля отсутствуют.
+	/// Позволяет отличить новую схему с явно пустыми списками от старого файла.
 	/// </summary>
 	public bool HasNewSchema =>
 		AnthropicWebSearchPatterns is not null

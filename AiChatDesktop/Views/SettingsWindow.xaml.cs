@@ -4,7 +4,9 @@ using System.Windows;
 
 namespace AiChatDesktop.Views;
 
-/// <summary>Логика окна настроек, включая синхронизацию PasswordBox с ViewModel.</summary>
+/// <summary>
+/// Логика окна настроек,.
+/// </summary>
 public partial class SettingsWindow : Window
 {
 	private readonly SettingsViewModel _viewModel;

@@ -6,12 +6,15 @@ namespace AiChatDesktop.Services;
 
 /// <summary>
 /// Операции над историей чатов.
-/// Обеспечивает откат изменений в памяти при ошибках сохранения LiteDB.
 /// </summary>
 public sealed class ChatHistoryService
 {
 	private readonly IChatStorageService _storage;
 
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="ChatHistoryService"/>.
+	/// </summary>
+	/// <param name="storage">Сервис локального хранения чатов.</param>
 	public ChatHistoryService(IChatStorageService storage)
 	{
 		_storage = storage ?? throw new ArgumentNullException(nameof(storage));
@@ -19,7 +22,6 @@ public sealed class ChatHistoryService
 
 	/// <summary>
 	/// Добавляет сообщение и сохраняет обновлённый чат.
-	/// При ошибке сохранения удаляет добавленное сообщение.
 	/// </summary>
 	public bool TryAppendMessage(
 		Chat chat,
@@ -42,7 +44,6 @@ public sealed class ChatHistoryService
 
 	/// <summary>
 	/// Заменяет указанное сообщение и удаляет всю последующую историю.
-	/// Используется при редактировании пользовательского запроса.
 	/// </summary>
 	public bool TryReplaceFromMessage(
 		Chat chat,
@@ -116,7 +117,6 @@ public sealed class ChatHistoryService
 
 	/// <summary>
 	/// Удаляет сообщение из истории в памяти и сохраняет изменения.
-	/// При ошибке восстанавливает исходное состояние.
 	/// </summary>
 	public bool TryRemoveMessage(
 		Chat chat,

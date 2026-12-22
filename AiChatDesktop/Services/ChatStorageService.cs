@@ -10,8 +10,7 @@ using System.Text;
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Локальное хранилище чатов. Новая база LiteDB всегда создаётся с AES-шифрованием.
-/// Старый chats.db без шифрования однократно мигрирует в chats.encrypted.db.
+/// Локальное хранилище чатов.
 /// </summary>
 public class ChatStorageService : IChatStorageService, IDisposable
 {
@@ -23,7 +22,9 @@ public class ChatStorageService : IChatStorageService, IDisposable
 	private readonly LiteDatabase _database;
 	private readonly ILiteCollection<Chat> _chats;
 
-	/// <summary>Открывает или создаёт зашифрованную локальную базу данных.</summary>
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="ChatStorageService"/>.
+	/// </summary>
 	public ChatStorageService()
 	{
 		var directory = AppContext.BaseDirectory;
@@ -62,8 +63,7 @@ public class ChatStorageService : IChatStorageService, IDisposable
 
 		if (File.Exists(encryptedDatabasePath))
 		{
-			throw new InvalidOperationException(
-				"Найдена зашифрованная база, но отсутствует chats.db.key. Создавать новую базу вместо существующей небезопасно.");
+			throw new InvalidOperationException("Найдена зашифрованная база, но отсутствует chats.db.key. Создавать новую базу вместо существующей небезопасно.");
 		}
 
 		var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -80,10 +80,8 @@ public class ChatStorageService : IChatStorageService, IDisposable
 
 		if (File.Exists(encryptedPath))
 		{
-			// Проверяем существующий encrypted-файл прежде, чем удалять legacy-копию.
 			VerifyEncryptedDatabase(encryptedPath, password, expectedChats: null);
 
-			// Убираем как основной plaintext-файл, так и возможный журнал LiteDB.
 			DeleteLegacyDatabaseFiles(legacyPath);
 			return;
 		}
@@ -141,12 +139,8 @@ public class ChatStorageService : IChatStorageService, IDisposable
 
 			VerifyEncryptedDatabase(temporaryPath, password, chats);
 
-			// Оба пути находятся в одном каталоге/томе: публикация готовой базы
-			// выполняется переименованием только после успешной проверки.
 			File.Move(temporaryPath, encryptedPath);
 
-			// Удаляем исходную незашифрованную БД и журнал только после проверки новой.
-			// Это логическое удаление; физическое стирание блоков SSD не гарантируется.
 			DeleteLegacyDatabaseFiles(legacyPath);
 		}
 		finally
@@ -163,10 +157,7 @@ public class ChatStorageService : IChatStorageService, IDisposable
 					File.Delete(temporaryPath + "-log");
 				}
 			}
-			catch
-			{
-				// Не маскируем причину неудавшейся миграции.
-			}
+			catch {}
 		}
 	}
 
@@ -215,8 +206,7 @@ public class ChatStorageService : IChatStorageService, IDisposable
 
 		if (!CryptographicOperations.FixedTimeEquals(expectedFingerprint, actualFingerprint))
 		{
-			throw new InvalidDataException(
-				"Проверка миграции не пройдена: содержимое зашифрованной базы не совпадает с исходной историей.");
+			throw new InvalidDataException("Проверка миграции не пройдена: содержимое зашифрованной базы не совпадает с исходной историей.");
 		}
 	}
 
@@ -320,6 +310,8 @@ public class ChatStorageService : IChatStorageService, IDisposable
 		}
 	}
 
-	/// <summary>Освобождает ресурсы LiteDB.</summary>
+	/// <summary>
+	/// Освобождает ресурсы LiteDB.
+	/// </summary>
 	public void Dispose() => _database.Dispose();
 }

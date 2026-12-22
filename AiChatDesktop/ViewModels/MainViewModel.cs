@@ -11,8 +11,6 @@ namespace AiChatDesktop.ViewModels;
 
 /// <summary>
 /// Корневая ViewModel главного окна.
-/// Отвечает за UI-состояние, команды и координацию пользовательских сценариев.
-/// Работа с историей и потоковой генерацией вынесена в отдельные сервисы.
 /// </summary>
 public partial class MainViewModel : ObservableObject
 {
@@ -479,7 +477,6 @@ public partial class MainViewModel : ObservableObject
 
 		try
 		{
-			// Захватываем историю до создания пустого сообщения ассистента.
 			var conversationHistory = chat.Messages.ToList();
 
 			assistantMessage = new Message
@@ -568,7 +565,6 @@ public partial class MainViewModel : ObservableObject
 			return;
 		}
 
-		// Удалённый во время генерации чат нельзя восстанавливать через Upsert.
 		if (!IsChatAvailable(chat))
 		{
 			chat.Messages.Remove(assistantMessage);

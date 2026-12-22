@@ -7,8 +7,6 @@ namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
 /// Минимальная обёртка Windows DPAPI без дополнительной NuGet-зависимости.
-/// Использует область CurrentUser: расшифровать данные сможет та же учётная
-/// запись Windows, на которой они были зашифрованы.
 /// </summary>
 public static class WindowsDpapi
 {

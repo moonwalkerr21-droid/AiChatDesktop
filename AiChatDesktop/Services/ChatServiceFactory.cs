@@ -7,8 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Фабрика API-сервисов. Формат API хранится в самом чате и не выводится повторно
-/// из model id: один и тот же идентификатор может использоваться разными шлюзами.
+/// Фабрика API-сервисов.
 /// </summary>
 public class ChatServiceFactory
 {

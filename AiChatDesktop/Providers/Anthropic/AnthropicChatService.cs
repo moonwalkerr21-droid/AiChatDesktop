@@ -15,7 +15,7 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.Anthropic;
 
 /// <summary>
-/// Реализация IChatCompletionService для Anthropic Messages API.
+/// Реализация <see cref="IChatCompletionService"/>.
 /// </summary>
 public class AnthropicChatService : IChatCompletionService
 {
@@ -29,6 +29,13 @@ public class AnthropicChatService : IChatCompletionService
 	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<AnthropicChatService> _logger;
 
+	/// <summary>
+	/// Инициализирует экземпляр типа <see cref="AnthropicChatService"/>.
+	/// </summary>
+	/// <param name="httpClient">HTTP клиент.</param>
+	/// <param name="settingsService">Сервис настроек.</param>
+	/// <param name="modelCapabilities">Сервис возможностей модели.</param>
+	/// <param name="logger">Логгер.</param>
 	public AnthropicChatService(
 		HttpClient httpClient,
 		ISettingsService settingsService,
@@ -56,8 +63,7 @@ public class AnthropicChatService : IChatCompletionService
 			ProviderType.Anthropic,
 			settings.ApiSource))
 		{
-			throw new ApiException(
-				$"Веб-поиск не настроен для модели '{model}' и выбранного Anthropic API-маршрута.");
+			throw new ApiException($"Веб-поиск не настроен для модели '{model}' и выбранного Anthropic API-маршрута.");
 		}
 
 		var request = BuildRequest(messages, model, systemPrompt, enableWebSearch);
@@ -81,8 +87,7 @@ public class AnthropicChatService : IChatCompletionService
 
 			if (eventType == "error")
 			{
-				throw new ApiException(
-					$"Anthropic API вернул ошибку в потоке: {GetStreamErrorMessage(streamEvent)}");
+				throw new ApiException($"Anthropic API вернул ошибку в потоке: {GetStreamErrorMessage(streamEvent)}");
 			}
 
 			if (eventType == "message_stop" || streamEvent.Data == "[DONE]")
@@ -104,8 +109,7 @@ public class AnthropicChatService : IChatCompletionService
 
 		if (!receivedTerminalEvent && !cancellationToken.IsCancellationRequested)
 		{
-			throw new ApiException(
-				"Поток Anthropic завершился без события message_stop. Ответ может быть неполным.");
+			throw new ApiException("Поток Anthropic завершился без события message_stop. Ответ может быть неполным.");
 		}
 	}
 

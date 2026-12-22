@@ -18,7 +18,9 @@ using System.Windows.Controls;
 
 namespace AiChatDesktop;
 
-/// <summary>Точка входа приложения и проверка/установка обновлений.</summary>
+/// <summary>
+/// Точка входа приложения и проверка/установка обновлений.
+/// </summary>
 public partial class App : Application
 {
 	private const string Owner = "moonwalkerr21-droid";
@@ -44,8 +46,6 @@ public partial class App : Application
 			services.AddApplicationServices();
 			_serviceProvider = services.BuildServiceProvider();
 
-			// Загружаем настройки до создания главного окна: legacy API-ключ
-			// будет сразу мигрирован из plaintext в DPAPI.
 			_serviceProvider.GetRequiredService<ISettingsService>().Load();
 
 			var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
@@ -109,7 +109,6 @@ public partial class App : Application
 				return;
 			}
 
-			// Автоматически устанавливаем только архив с опубликованным SHA-256 digest.
 			var asset = release.Assets?.FirstOrDefault(candidate =>
 				IsSafeAssetName(candidate.Name)
 				&& candidate.Name!.StartsWith("AiChatDesktop-v", StringComparison.OrdinalIgnoreCase)
@@ -207,15 +206,12 @@ public partial class App : Application
 				var stagedExe = Path.Combine(stagingDirectory, "AiChatDesktop.exe");
 				if (!File.Exists(stagedExe))
 				{
-					throw new InvalidOperationException(
-						"После распаковки AiChatDesktop.exe не найден в корне staging.");
+					throw new InvalidOperationException("После распаковки AiChatDesktop.exe не найден в корне staging.");
 				}
 
 				var fileVersion = FileVersionInfo.GetVersionInfo(stagedExe);
-				LogUpdate(
-					$"Staged exe: FileVersion={fileVersion.FileVersion}, ProductVersion={fileVersion.ProductVersion}");
+				LogUpdate($"Staged exe: FileVersion={fileVersion.FileVersion}, ProductVersion={fileVersion.ProductVersion}");
 
-				// Совместимость с релизами, в которых settings.json ещё входил в ZIP.
 				var archiveSettings = Path.Combine(stagingDirectory, SettingsFileName);
 				var templateSettings = Path.Combine(stagingDirectory, SettingsTemplateFileName);
 
@@ -264,8 +260,7 @@ public partial class App : Application
 	{
 		if (!IsSafeAssetName(asset.Name) || !HasValidSha256Digest(asset.Digest))
 		{
-			throw new InvalidOperationException(
-				"У архива отсутствует корректная SHA-256 контрольная сумма.");
+			throw new InvalidOperationException("У архива отсутствует корректная SHA-256 контрольная сумма.");
 		}
 
 		if (asset.Size <= 0 || asset.Size > MaxUpdateArchiveBytes)
@@ -280,8 +275,7 @@ public partial class App : Application
 				$"/{Owner}/{Repo}/releases/download/",
 				StringComparison.OrdinalIgnoreCase))
 		{
-			throw new InvalidOperationException(
-				"URL архива обновления не является доверенной HTTPS-ссылкой GitHub Releases.");
+			throw new InvalidOperationException("URL архива обновления не является доверенной HTTPS-ссылкой GitHub Releases.");
 		}
 
 		using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
@@ -304,8 +298,7 @@ public partial class App : Application
 		if (contentLength.HasValue
 			&& (contentLength.Value > MaxUpdateArchiveBytes || contentLength.Value != asset.Size))
 		{
-			throw new InvalidOperationException(
-				"Размер скачиваемого архива не совпадает с размером релиза GitHub.");
+			throw new InvalidOperationException("Размер скачиваемого архива не совпадает с размером релиза GitHub.");
 		}
 
 		await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
@@ -328,8 +321,7 @@ public partial class App : Application
 
 				if (totalRead > MaxUpdateArchiveBytes || totalRead > asset.Size)
 				{
-					throw new InvalidOperationException(
-						"Размер скачиваемого архива превысил допустимый предел.");
+					throw new InvalidOperationException("Размер скачиваемого архива превысил допустимый предел.");
 				}
 
 				await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken)
@@ -352,8 +344,7 @@ public partial class App : Application
 
 		if (!string.Equals(expectedDigest, actualDigest, StringComparison.OrdinalIgnoreCase))
 		{
-			throw new InvalidOperationException(
-				"SHA-256 скачанного обновления не совпадает с digest GitHub Releases.");
+			throw new InvalidOperationException("SHA-256 скачанного обновления не совпадает с digest GitHub Releases.");
 		}
 	}
 
@@ -384,8 +375,7 @@ public partial class App : Application
 				|| Path.IsPathRooted(normalizedName)
 				|| normalizedName.Contains(':'))
 			{
-				throw new InvalidDataException(
-					$"В архиве обнаружен недопустимый путь: {entry.FullName}");
+				throw new InvalidDataException($"В архиве обнаружен недопустимый путь: {entry.FullName}");
 			}
 
 			var pathWithoutTrailingSlash = normalizedName.EndsWith("/", StringComparison.Ordinal)
@@ -401,16 +391,14 @@ public partial class App : Application
 										   || segment.EndsWith('.'))
 				|| segments.Any(IsWindowsReservedPathSegment))
 			{
-				throw new InvalidDataException(
-					$"В архиве обнаружен небезопасный путь: {entry.FullName}");
+				throw new InvalidDataException($"В архиве обнаружен небезопасный путь: {entry.FullName}");
 			}
 
 			var entryKey = normalizedName.TrimEnd('/');
 
 			if (!seenEntries.Add(entryKey))
 			{
-				throw new InvalidDataException(
-					$"В архиве повторяется путь: {entry.FullName}");
+				throw new InvalidDataException($"В архиве повторяется путь: {entry.FullName}");
 			}
 
 			var destinationPath = Path.GetFullPath(Path.Combine(
@@ -419,19 +407,16 @@ public partial class App : Application
 
 			if (!destinationPath.StartsWith(stagingPrefix, StringComparison.OrdinalIgnoreCase))
 			{
-				throw new InvalidDataException(
-					$"Путь архива выходит за каталог staging: {entry.FullName}");
+				throw new InvalidDataException($"Путь архива выходит за каталог staging: {entry.FullName}");
 			}
 
-			// Запрещаем Unix symbolic links и Windows reparse points в архиве.
 			var unixFileType = (entry.ExternalAttributes >> 16) & 0xF000;
 			var windowsAttributes = (FileAttributes)(entry.ExternalAttributes & 0xFFFF);
 
 			if (unixFileType == 0xA000
 				|| (windowsAttributes & FileAttributes.ReparsePoint) != 0)
 			{
-				throw new InvalidDataException(
-					$"Символические ссылки в обновлении не поддерживаются: {entry.FullName}");
+				throw new InvalidDataException($"Символические ссылки в обновлении не поддерживаются: {entry.FullName}");
 			}
 
 			var isDirectory = normalizedName.EndsWith("/", StringComparison.Ordinal);
@@ -440,16 +425,14 @@ public partial class App : Application
 			{
 				if (entry.Length < 0 || entry.Length > MaxUpdateArchiveBytes)
 				{
-					throw new InvalidDataException(
-						$"Размер файла в архиве недопустим: {entry.FullName}");
+					throw new InvalidDataException($"Размер файла в архиве недопустим: {entry.FullName}");
 				}
 
 				totalExpandedBytes = checked(totalExpandedBytes + entry.Length);
 
 				if (totalExpandedBytes > MaxExtractedUpdateBytes)
 				{
-					throw new InvalidDataException(
-						"Распакованный размер обновления превышает допустимый предел.");
+					throw new InvalidDataException("Распакованный размер обновления превышает допустимый предел.");
 				}
 			}
 		}
@@ -503,8 +486,7 @@ public partial class App : Application
 	}
 
 	/// <summary>
-	/// Если exe лежит во вложенной папке архива, переносит её содержимое
-	/// в корень staging. Перед вызовом архив уже проверен и распакован.
+	/// Если exe лежит во вложенной папке архива, переносит её содержимое.
 	/// </summary>
 	private static void NormalizeStagingDirectory(string stagingDirectory)
 	{
@@ -516,8 +498,7 @@ public partial class App : Application
 
 		if (exePath is null)
 		{
-			throw new InvalidOperationException(
-				"В архиве обновления не найден AiChatDesktop.exe.");
+			throw new InvalidOperationException("В архиве обновления не найден AiChatDesktop.exe.");
 		}
 
 		var exeDirectory = Path.GetDirectoryName(exePath)!;
@@ -536,8 +517,7 @@ public partial class App : Application
 			return;
 		}
 
-		LogUpdate(
-			$"Обнаружена вложенная папка в архиве: {exeDirectory}. Поднимаем содержимое в корень staging.");
+		LogUpdate($"Обнаружена вложенная папка в архиве: {exeDirectory}. Поднимаем содержимое в корень staging.");
 
 		foreach (var entry in Directory.GetFileSystemEntries(exeDirectory))
 		{
@@ -591,8 +571,7 @@ public partial class App : Application
 
 		if (!File.Exists(Path.Combine(stagingDirectory, "AiChatDesktop.exe")))
 		{
-			throw new InvalidOperationException(
-				"После нормализации AiChatDesktop.exe не оказался в корне staging.");
+			throw new InvalidOperationException("После нормализации AiChatDesktop.exe не оказался в корне staging.");
 		}
 	}
 
@@ -609,8 +588,7 @@ public partial class App : Application
 		string stagingDirectory,
 		string appDirectory)
 	{
-		var exePath = Environment.ProcessPath
-			?? Path.Combine(appDirectory, "AiChatDesktop.exe");
+		var exePath = Environment.ProcessPath ?? Path.Combine(appDirectory, "AiChatDesktop.exe");
 
 		var exeName = Path.GetFileName(exePath);
 		var workDirectory = Path.GetDirectoryName(stagingDirectory)!;
@@ -618,8 +596,7 @@ public partial class App : Application
 
 		if (!File.Exists(Path.Combine(stagingDirectory, "AiChatDesktop.exe")))
 		{
-			throw new InvalidOperationException(
-				"В staging отсутствует AiChatDesktop.exe — обновление отменено.");
+			throw new InvalidOperationException("В staging отсутствует AiChatDesktop.exe — обновление отменено.");
 		}
 
 		var script = $$"""
@@ -743,10 +720,7 @@ public partial class App : Application
 					File.Delete(templatePath);
 				}
 			}
-			catch
-			{
-				// Ошибка очистки временного шаблона не должна прерывать запуск.
-			}
+			catch {}
 		}
 	}
 
@@ -760,10 +734,7 @@ public partial class App : Application
 				path,
 				$"[{DateTime.Now:O}] {message}{Environment.NewLine}");
 		}
-		catch
-		{
-			// Диагностический лог не должен нарушать работу приложения.
-		}
+		catch {}
 	}
 
 	private static string GetAppDirectory() =>
@@ -777,7 +748,9 @@ public partial class App : Application
 			: $"{version.Major}.{version.Minor}";
 }
 
-/// <summary>Модель релиза GitHub API.</summary>
+/// <summary>
+/// Модель релиза GitHub API.
+/// </summary>
 public class GitHubRelease
 {
 	[JsonPropertyName("tag_name")]
@@ -787,7 +760,9 @@ public class GitHubRelease
 	public List<GitHubAsset>? Assets { get; set; }
 }
 
-/// <summary>Ассет (файл) релиза GitHub API.</summary>
+/// <summary>
+/// Ассет (файл) релиза GitHub API.
+/// </summary>
 public class GitHubAsset
 {
 	[JsonPropertyName("name")]
@@ -804,8 +779,7 @@ public class GitHubAsset
 }
 
 /// <summary>
-/// Слияние JSON настроек: старые пользовательские значения имеют приоритет,
-/// отсутствующие ключи берутся из шаблона новой версии.
+/// Слияние JSON настроек.
 /// </summary>
 public static class SettingsMerger
 {
@@ -860,7 +834,9 @@ public static class SettingsMerger
 	}
 }
 
-/// <summary>Диалог подтверждения обновления с чекбоксом сохранения настроек.</summary>
+/// <summary>
+/// Диалог подтверждения обновления с чекбоксом сохранения настроек.
+/// </summary>
 internal sealed class UpdateDialog : Window
 {
 	private readonly CheckBox _keepSettingsCheckBox;
@@ -926,7 +902,9 @@ internal sealed class UpdateDialog : Window
 	}
 }
 
-/// <summary>Окно прогресса скачивания и установки обновления.</summary>
+/// <summary>
+/// Окно прогресса скачивания и установки обновления.
+/// </summary>
 internal sealed class UpdateProgressWindow : Window
 {
 	private readonly TextBlock _statusText;

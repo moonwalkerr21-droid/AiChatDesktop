@@ -7,8 +7,6 @@ namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
 /// Читает поток Server-Sent Events согласно формату SSE.
-/// Поддерживает многострочные data-поля, комментарии и событие в конце потока
-/// даже в том случае, если сервер не прислал завершающую пустую строку.
 /// </summary>
 public static class SseParser
 {

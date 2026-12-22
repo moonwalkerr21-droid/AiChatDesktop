@@ -4,9 +4,7 @@ using System.Text;
 namespace AiChatDesktop.Providers.Anthropic.Infrastructure;
 
 /// <summary>
-/// Инкрементально разделяет обычный текст и legacy-фрагменты
-/// &lt;thinking&gt;...&lt;/thinking&gt;, даже если маркеры разбиты между SSE-чанками.
-/// Основные thinking-блоки Anthropic API обрабатываются отдельно через thinking_delta.
+/// Инкрементально разделяет обычный текст и legacy-фрагменты.
 /// </summary>
 internal sealed class ThinkingTagStreamParser
 {
@@ -27,8 +25,7 @@ internal sealed class ThinkingTagStreamParser
 	}
 
 	/// <summary>
-	/// Выдаёт остаток буфера в конце потока, чтобы не потерять
-	/// неполный маркер или последний фрагмент текста.
+	/// Выдаёт остаток буфера в конце потока.
 	/// </summary>
 	public IReadOnlyList<StreamChunk> Complete() => Process(flush: true);
 
