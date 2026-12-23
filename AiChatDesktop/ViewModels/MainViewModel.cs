@@ -1,125 +1,124 @@
 ﻿using AiChatDesktop.Models;
 using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Services;
 using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
 
 namespace AiChatDesktop.ViewModels;
 
 /// <summary>
-/// Корневая ViewModel.
+/// Корневая ViewModel главного окна.
 /// </summary>
 public partial class MainViewModel : ObservableObject
 {
-    private const int MinimumCodeBlockLines = 20;
-    private static readonly Regex CodeBlockRegex = new(@"```(\w+)?\s*\n(.*?)```", RegexOptions.Singleline | RegexOptions.Compiled);
+	private const int MinimumCodeBlockLines = 20;
 
-    private readonly ChatServiceFactory _chatServiceFactory;
-    private readonly IChatStorageService _storage;
-    private readonly ISettingsService _settingsService;
-    private readonly IFileDialogService _fileDialog;
+	private static readonly Regex CodeBlockRegex = new(
+		@"```(\w+)?\s*\n(.*?)```",
+		RegexOptions.Singleline | RegexOptions.Compiled);
 
-    private CancellationTokenSource? _cts;
-    private Chat? _currentChat;
+	private readonly ChatHistoryService _chatHistoryService;
+	private readonly ChatGenerationService _chatGenerationService;
+	private readonly ISettingsService _settingsService;
+	private readonly IFileDialogService _fileDialog;
 
-    [ObservableProperty] private bool _isGenerating;
-    [ObservableProperty] private string? _errorMessage;
-    [ObservableProperty] private bool _hasActiveChat;
+	private CancellationTokenSource? _generationCts;
+	private Chat? _currentChat;
 
-    public SidebarViewModel Sidebar 
-    { 
-        get; 
-    }
-    public ChatFeedViewModel ChatFeed 
-    { 
-        get; 
-    }
-    public PromptInputViewModel PromptInput 
-    { 
-        get; 
-    }
-    public CodePanelViewModel CodePanel 
-    { 
-        get; 
-    }
+	[ObservableProperty]
+	private bool _isGenerating;
 
-    public event EventHandler? SettingsRequested;
-    public event EventHandler? NewChatDialogRequested;
+	[ObservableProperty]
+	private string? _errorMessage;
 
-    public MainViewModel(
-        ChatServiceFactory chatServiceFactory,
-        IChatStorageService storage,
-        ISettingsService settingsService,
-        IFileDialogService fileDialog,
-        SidebarViewModel sidebar,
-        ChatFeedViewModel chatFeed,
-        PromptInputViewModel promptInput,
-        CodePanelViewModel codePanel)
-    {
-        _chatServiceFactory = chatServiceFactory;
-        _storage = storage;
-        _settingsService = settingsService;
-        _fileDialog = fileDialog;
-        Sidebar = sidebar;
-        ChatFeed = chatFeed;
-        PromptInput = promptInput;
-        CodePanel = codePanel;
+	[ObservableProperty]
+	private bool _hasActiveChat;
 
-        WireEvents();
-        SelectFirstChatIfAny();
-    }
+	public SidebarViewModel Sidebar { get; }
 
-    private void WireEvents()
-    {
-        Sidebar.ChatSelected += OnChatSelected;
-        Sidebar.NewChatRequested += (_, _) => NewChatDialogRequested?.Invoke(this, EventArgs.Empty);
-        Sidebar.SettingsRequested += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
-        PromptInput.SendRequested += OnSendRequested;
-        PromptInput.CancelRequested += OnCancelRequested;
-        ChatFeed.OpenCodePanelRequested += OnOpenCodePanelRequested;
-    }
+	public ChatFeedViewModel ChatFeed { get; }
 
-    public void CreateChatWithModel(ProviderType provider, string modelId)
-    {
-        var chat = new Chat
-        {
-            Provider = provider,
-            ModelId = modelId
-        };
+	public PromptInputViewModel PromptInput { get; }
 
-        try
-        {
-            _storage.SaveChat(chat);
-        }
-        catch (StorageException ex)
-        {
-            ErrorMessage = ex.Message;
-            return;
-        }
+	public CodePanelViewModel CodePanel { get; }
 
-        Sidebar.AddChat(chat);
-    }
+	public event EventHandler? SettingsRequested;
 
-    private void SelectFirstChatIfAny()
-    {
-        var first = Sidebar.Chats.FirstOrDefault();
-        if (first != null)
-        {
-            Sidebar.SelectedChat = first;
-        }
-    }
+	public event EventHandler? NewChatDialogRequested;
+
+	public MainViewModel(
+		ChatServiceFactory chatServiceFactory,
+		IChatStorageService storage,
+		ISettingsService settingsService,
+		IFileDialogService fileDialog,
+		SidebarViewModel sidebar,
+		ChatFeedViewModel chatFeed,
+		PromptInputViewModel promptInput,
+		CodePanelViewModel codePanel)
+	{
+		ArgumentNullException.ThrowIfNull(chatServiceFactory);
+		ArgumentNullException.ThrowIfNull(storage);
+		ArgumentNullException.ThrowIfNull(settingsService);
+		ArgumentNullException.ThrowIfNull(fileDialog);
+		ArgumentNullException.ThrowIfNull(sidebar);
+		ArgumentNullException.ThrowIfNull(chatFeed);
+		ArgumentNullException.ThrowIfNull(promptInput);
+		ArgumentNullException.ThrowIfNull(codePanel);
+
+		_chatHistoryService = new ChatHistoryService(storage);
+		_chatGenerationService = new ChatGenerationService(
+			chatServiceFactory,
+			settingsService);
+
+		_settingsService = settingsService;
+		_fileDialog = fileDialog;
+
+		Sidebar = sidebar;
+		ChatFeed = chatFeed;
+		PromptInput = promptInput;
+		CodePanel = codePanel;
+
+		WireEvents();
+		SelectFirstChatIfAny();
+	}
+
+	#region Initialization and navigation
+
+	private void WireEvents()
+	{
+		Sidebar.ChatSelected += OnChatSelected;
+
+		Sidebar.NewChatRequested += (_, _) =>
+			NewChatDialogRequested?.Invoke(this, EventArgs.Empty);
+
+		Sidebar.SettingsRequested += (_, _) =>
+			SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+		PromptInput.SendRequested += OnSendRequested;
+		PromptInput.CancelRequested += OnCancelRequested;
+
+		ChatFeed.OpenCodePanelRequested += OnOpenCodePanelRequested;
+	}
+
+	private void SelectFirstChatIfAny()
+	{
+		var first = Sidebar.Chats.FirstOrDefault();
+
+		if (first is not null)
+		{
+			Sidebar.SelectedChat = first;
+		}
+	}
 
 	private void OnChatSelected(object? sender, Chat? chat)
 	{
 		_currentChat = chat;
-		HasActiveChat = chat != null;
+		HasActiveChat = chat is not null;
 
-		if (chat == null)
+		if (chat is null)
 		{
 			ChatFeed.Clear();
 			CodePanel.Hide();
@@ -130,277 +129,465 @@ public partial class MainViewModel : ObservableObject
 		CodePanel.Hide();
 		ErrorMessage = null;
 
-		PromptInput.SetCurrentModel(chat.ModelId);
-	}
-
-	private void OnOpenCodePanelRequested(object? sender, Message message)
-    {
-        var (code, language) = ExtractCodeBlock(message.Text);
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return;
-        }
-        if (code.Split('\n').Length < MinimumCodeBlockLines)
-        {
-            return;
-        }
-        CodePanel.Show(code, language, "Фрагмент кода");
-    }
-
-    private static (string Code, string Language) ExtractCodeBlock(string text)
-    {
-        var match = CodeBlockRegex.Match(text);
-        if (!match.Success)
-        {
-            return (text, "text");
-        }
-        var language = match.Groups[1].Value;
-        if (string.IsNullOrWhiteSpace(language))
-        {
-            language = "text";
-        }
-        return (match.Groups[2].Value, language);
-    }
-
-    [RelayCommand]
-    private void OpenAttachment(Attachment? attachment)
-    {
-        if (attachment == null)
-        {
-            return;
-        }
-        CodePanel.Show(attachment.Content, "text", attachment.FileName);
-    }
-
-    [RelayCommand]
-    private void SaveAttachment(Attachment? attachment)
-    {
-        if (attachment == null)
-        {
-            return;
-        }
-        var path = _fileDialog.SaveFile("Все файлы (*.*)|*.*", "Сохранить файл", attachment.FileName);
-        if (path == null)
-        {
-            return;
-        }
-        try 
-        { 
-            File.WriteAllText(path, attachment.Content); 
-        }
-        catch (Exception ex)
-        { 
-            ErrorMessage = $"Ошибка сохранения: {ex.Message}"; 
-        }
-    }
-
-    [RelayCommand]
-    private void StartEdit(Message? message)
-    {
-        if (message != null && message.Role == MessageRole.User)
-        {
-            message.IsEditing = true;
-        }
-    }
-
-    [RelayCommand]
-    private void CancelEdit(Message? message)
-    {
-        if (message != null)
-        {
-            message.IsEditing = false;
-        }
-    }
-
-    [RelayCommand]
-    private async Task SubmitEditAsync(Message? message)
-    {
-        if (message == null || _currentChat == null || string.IsNullOrWhiteSpace(message.Text))
-        {
-            return;
-        }
-
-        message.IsEditing = false;
-        var index = _currentChat.Messages.IndexOf(message);
-        if (index < 0)
-        {
-            return;
-        }
-
-        for (int i = _currentChat.Messages.Count - 1; i >= index; i--)
-        {
-            var msg = _currentChat.Messages[i];
-            _currentChat.Messages.RemoveAt(i);
-            ChatFeed.Messages.Remove(msg);
-        }
-
-        var newMessage = new Message
-        {
-            ChatId = _currentChat.Id,
-            Role = MessageRole.User,
-            Text = message.Text
-        };
-        foreach (var att in message.Attachments)
-        {
-            newMessage.Attachments.Add(att);
-        }
-
-        AppendUserMessage(newMessage);
-        PromptInput.ClearInput();
-
-        var assistantMessage = StartAssistantMessage();
-        _cts = new CancellationTokenSource();
-        try
-        {
-            IsGenerating = true;
-            PromptInput.SetGenerating(true);
-			await StreamAssistantResponseAsync(assistantMessage, _cts.Token, PromptInput.IsWebSearchEnabled);
-			CommitAssistantMessage(assistantMessage);
-        }
-        catch (OperationCanceledException) 
-        { 
-            CommitAssistantMessage(assistantMessage); 
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-            ChatFeed.Messages.Remove(assistantMessage);
-        }
-        finally
-        {
-            _cts.Dispose(); _cts = null;
-            IsGenerating = false;
-            PromptInput.SetGenerating(false);
-        }
-    }
-
-    private async void OnSendRequested(object? sender, EventArgs e)
-    {
-        if (IsGenerating)
-        {
-            return;
-        }
-
-        if (_currentChat == null)
-        {
-            return;
-        }
-
-        ErrorMessage = null;
-        IsGenerating = true;
-        PromptInput.SetGenerating(true);
-
-        var userMessage = BuildUserMessage();
-        AppendUserMessage(userMessage);
-        await Application.Current.Dispatcher.InvokeAsync(() => PromptInput.ClearInput());
-
-        var assistantMessage = StartAssistantMessage();
-        _cts = new CancellationTokenSource();
-        try
-        {
-			await StreamAssistantResponseAsync(assistantMessage, _cts.Token, PromptInput.IsWebSearchEnabled);
-			CommitAssistantMessage(assistantMessage);
-        }
-        catch (OperationCanceledException) 
-        { 
-            CommitAssistantMessage(assistantMessage); 
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-            ChatFeed.Messages.Remove(assistantMessage);
-        }
-        finally
-        {
-            _cts.Dispose(); _cts = null;
-            IsGenerating = false;
-            PromptInput.SetGenerating(false);
-        }
-    }
-
-    private Message BuildUserMessage()
-    {
-        var message = new Message 
-        { 
-            ChatId = _currentChat!.Id, 
-            Role = MessageRole.User, 
-            Text = PromptInput.PromptText 
-        };
-        foreach (var attachment in PromptInput.GetAttachments())
-        {
-            message.Attachments.Add(attachment);
-        }
-        return message;
-    }
-
-    private void AppendUserMessage(Message message)
-    {
-        ChatFeed.Messages.Add(message);
-        _currentChat!.Messages.Add(message);
-    }
-
-    private Message StartAssistantMessage()
-    {
-        var message = new Message 
-        { 
-            ChatId = _currentChat!.Id, 
-            Role = MessageRole.Assistant 
-        };
-        ChatFeed.Messages.Add(message);
-        return message;
-    }
-
-	private async Task StreamAssistantResponseAsync(
-	    Message assistantMessage,
-	    CancellationToken token,
-	    bool enableWebSearch)
-	{
 		var settings = _settingsService.Load();
 
-		var chatService = _chatServiceFactory.GetService(
-			_currentChat!.Provider,
-			settings.ApiSource,
-			_currentChat.ModelId,
-			enableWebSearch);
+		PromptInput.SetCurrentModel(
+			chat.ModelId,
+			chat.Provider,
+			settings.ApiSource);
+	}
 
-		var stream = chatService.StreamMessageAsync(
-			_currentChat.Messages,
-			_currentChat.ModelId,
-			settings.SystemPrompt,
-			enableWebSearch,
-			token);
-
-		await foreach (var chunk in stream.WithCancellation(token))
+	public void CreateChatWithModel(ProviderType provider, string modelId)
+	{
+		var chat = new Chat
 		{
-			if (chunk.Type == StreamChunkType.Reasoning)
-			{
-				assistantMessage.ReasoningText += chunk.Text;
-			}
-			else
-			{
-				assistantMessage.Text += chunk.Text;
-			}
+			Provider = provider,
+			ModelId = modelId
+		};
+
+		if (!_chatHistoryService.TrySaveChat(chat, out var error))
+		{
+			ErrorMessage = error;
+			return;
+		}
+
+		Sidebar.AddChat(chat);
+	}
+
+	private bool IsCurrentChat(Chat chat)
+	{
+		return _currentChat?.Id == chat.Id;
+	}
+
+	private bool IsChatAvailable(Chat chat)
+	{
+		return Sidebar.Chats.Any(item => item.Id == chat.Id);
+	}
+
+	#endregion
+
+	#region Code panel and attachments
+
+	private void OnOpenCodePanelRequested(object? sender, Message message)
+	{
+		var (code, language) = ExtractCodeBlock(message.Text);
+
+		if (string.IsNullOrWhiteSpace(code))
+		{
+			return;
+		}
+
+		if (code.Split('\n').Length < MinimumCodeBlockLines)
+		{
+			return;
+		}
+
+		CodePanel.Show(code, language, "Фрагмент кода");
+	}
+
+	private static (string Code, string Language) ExtractCodeBlock(string text)
+	{
+		var match = CodeBlockRegex.Match(text);
+
+		if (!match.Success)
+		{
+			return (text, "text");
+		}
+
+		var language = match.Groups[1].Value;
+
+		if (string.IsNullOrWhiteSpace(language))
+		{
+			language = "text";
+		}
+
+		return (match.Groups[2].Value, language);
+	}
+
+	[RelayCommand]
+	private void OpenAttachment(Attachment? attachment)
+	{
+		if (attachment is null)
+		{
+			return;
+		}
+
+		CodePanel.Show(
+			attachment.Content,
+			"text",
+			attachment.FileName);
+	}
+
+	[RelayCommand]
+	private void SaveAttachment(Attachment? attachment)
+	{
+		if (attachment is null)
+		{
+			return;
+		}
+
+		var path = _fileDialog.SaveFile(
+			"Все файлы (*.*)|*.*",
+			"Сохранить файл",
+			attachment.FileName);
+
+		if (path is null)
+		{
+			return;
+		}
+
+		try
+		{
+			File.WriteAllText(path, attachment.Content);
+		}
+		catch (Exception ex)
+		{
+			ErrorMessage = $"Ошибка сохранения: {ex.Message}";
 		}
 	}
 
-	private void CommitAssistantMessage(Message assistantMessage)
-    {
-        if (string.IsNullOrEmpty(assistantMessage.Text))
-        {
-            ErrorMessage = "Модель вернула пустой ответ.";
-            ChatFeed.Messages.Remove(assistantMessage);
-            return;
-        }
-        _currentChat!.Messages.Add(assistantMessage);
-        try 
-        { 
-            _storage.SaveChat(_currentChat); 
-        }
-        catch (StorageException ex) 
-        { 
-            ErrorMessage = ex.Message; 
-        }
-    }
+	#endregion
 
-    private void OnCancelRequested(object? sender, EventArgs e) => _cts?.Cancel();
+	#region Message editing
+
+	[RelayCommand]
+	private void StartEdit(Message? message)
+	{
+		if (IsGenerating
+			|| message is null
+			|| message.Role != MessageRole.User)
+		{
+			return;
+		}
+
+		if (_currentChat is null
+			|| message.ChatId != _currentChat.Id)
+		{
+			return;
+		}
+
+		message.EditDraft = message.Text;
+		message.IsEditing = true;
+	}
+
+	[RelayCommand]
+	private void CancelEdit(Message? message)
+	{
+		if (message is null)
+		{
+			return;
+		}
+
+		message.EditDraft = message.Text;
+		message.IsEditing = false;
+	}
+
+	[RelayCommand]
+	private async Task SubmitEditAsync(Message? message)
+	{
+		if (IsGenerating
+			|| message is null
+			|| _currentChat is not { } chat)
+		{
+			return;
+		}
+
+		if (message.ChatId != chat.Id)
+		{
+			return;
+		}
+
+		if (!IsChatAvailable(chat))
+		{
+			ErrorMessage = "Чат больше не существует.";
+			return;
+		}
+
+		var editedText = message.EditDraft;
+
+		if (string.IsNullOrWhiteSpace(editedText))
+		{
+			ErrorMessage = "Сообщение не может быть пустым.";
+			return;
+		}
+
+		if (string.Equals(
+			editedText,
+			message.Text,
+			StringComparison.Ordinal))
+		{
+			message.EditDraft = message.Text;
+			message.IsEditing = false;
+			return;
+		}
+
+		var editedMessage = new Message
+		{
+			Id = message.Id,
+			ChatId = chat.Id,
+			Role = MessageRole.User,
+			Text = editedText,
+			CreatedAt = message.CreatedAt,
+			Attachments = message.Attachments
+				.Select(attachment => new Attachment
+				{
+					FileName = attachment.FileName,
+					Content = attachment.Content,
+					SizeBytes = attachment.SizeBytes
+				})
+				.ToList()
+		};
+
+		if (!_chatHistoryService.TryReplaceFromMessage(
+			chat,
+			message.Id,
+			editedMessage,
+			out var error))
+		{
+			ErrorMessage = error;
+
+			if (IsCurrentChat(chat))
+			{
+				ChatFeed.LoadChat(chat);
+			}
+
+			return;
+		}
+
+		message.EditDraft = message.Text;
+		message.IsEditing = false;
+
+		if (IsCurrentChat(chat))
+		{
+			ChatFeed.LoadChat(chat);
+		}
+
+		ErrorMessage = null;
+
+		var enableWebSearch = PromptInput.IsWebSearchEnabled;
+
+		await GenerateAssistantResponseAsync(
+			chat,
+			enableWebSearch);
+	}
+
+	#endregion
+
+	#region Sending messages
+
+	private async void OnSendRequested(object? sender, EventArgs e)
+	{
+		if (IsGenerating
+			|| _currentChat is not { } chat)
+		{
+			return;
+		}
+
+		var promptText = PromptInput.PromptText;
+		var attachments = PromptInput.GetAttachments();
+
+		if (string.IsNullOrWhiteSpace(promptText)
+			&& attachments.Count == 0)
+		{
+			return;
+		}
+
+		var enableWebSearch = PromptInput.IsWebSearchEnabled;
+
+		var userMessage = BuildUserMessage(
+			chat,
+			promptText,
+			attachments);
+
+		if (!TryAppendUserMessage(chat, userMessage))
+		{
+			return;
+		}
+
+		PromptInput.ClearInput();
+		ErrorMessage = null;
+
+		await GenerateAssistantResponseAsync(
+			chat,
+			enableWebSearch);
+	}
+
+	private static Message BuildUserMessage(
+		Chat chat,
+		string promptText,
+		IReadOnlyList<Attachment> attachments)
+	{
+		return new Message
+		{
+			ChatId = chat.Id,
+			Role = MessageRole.User,
+			Text = promptText,
+			Attachments = attachments.ToList()
+		};
+	}
+
+	private bool TryAppendUserMessage(
+		Chat chat,
+		Message message)
+	{
+		if (!_chatHistoryService.TryAppendMessage(
+			chat,
+			message,
+			out var error))
+		{
+			ErrorMessage = error;
+			return false;
+		}
+
+		if (IsCurrentChat(chat))
+		{
+			ChatFeed.Messages.Add(message);
+		}
+
+		return true;
+	}
+
+	#endregion
+
+	#region Assistant generation
+
+	private async Task GenerateAssistantResponseAsync(
+		Chat chat,
+		bool enableWebSearch)
+	{
+		if (IsGenerating)
+		{
+			return;
+		}
+
+		if (!IsChatAvailable(chat))
+		{
+			return;
+		}
+
+		IsGenerating = true;
+		PromptInput.SetGenerating(true);
+
+		var cancellation = new CancellationTokenSource();
+
+		_generationCts = cancellation;
+
+		Message? assistantMessage = null;
+		var assistantWasAdded = false;
+
+		try
+		{
+			var conversationHistory = chat.Messages.ToList();
+
+			assistantMessage = new Message
+			{
+				ChatId = chat.Id,
+				Role = MessageRole.Assistant
+			};
+
+			chat.Messages.Add(assistantMessage);
+			assistantWasAdded = true;
+
+			if (IsCurrentChat(chat))
+			{
+				ChatFeed.Messages.Add(assistantMessage);
+			}
+
+			await _chatGenerationService.GenerateAsync(
+				chat,
+				conversationHistory,
+				assistantMessage,
+				enableWebSearch,
+				cancellation.Token);
+
+			CommitAssistantMessage(
+				chat,
+				assistantMessage,
+				reportEmptyResponse: true);
+		}
+		catch (OperationCanceledException)
+		{
+			if (assistantWasAdded && assistantMessage is not null)
+			{
+				CommitAssistantMessage(
+					chat,
+					assistantMessage,
+					reportEmptyResponse: false);
+			}
+		}
+		catch (Exception ex)
+		{
+			SetChatError(chat, ex.Message);
+
+			if (assistantWasAdded && assistantMessage is not null)
+			{
+				CommitAssistantMessage(
+					chat,
+					assistantMessage,
+					reportEmptyResponse: false);
+			}
+		}
+		finally
+		{
+			if (ReferenceEquals(_generationCts, cancellation))
+			{
+				_generationCts = null;
+			}
+
+			cancellation.Dispose();
+
+			IsGenerating = false;
+			PromptInput.SetGenerating(false);
+		}
+	}
+
+	private void CommitAssistantMessage(
+		Chat chat,
+		Message assistantMessage,
+		bool reportEmptyResponse)
+	{
+		if (string.IsNullOrWhiteSpace(assistantMessage.Text))
+		{
+			chat.Messages.Remove(assistantMessage);
+
+			if (IsCurrentChat(chat))
+			{
+				ChatFeed.Messages.Remove(assistantMessage);
+			}
+
+			if (reportEmptyResponse)
+			{
+				SetChatError(
+					chat,
+					"Модель вернула пустой ответ.");
+			}
+
+			return;
+		}
+
+		if (!IsChatAvailable(chat))
+		{
+			chat.Messages.Remove(assistantMessage);
+			return;
+		}
+
+		if (!_chatHistoryService.TrySaveChat(chat, out var error))
+		{
+			SetChatError(chat, error ?? "Не удалось сохранить ответ.");
+		}
+	}
+
+	private void SetChatError(Chat chat, string message)
+	{
+		ErrorMessage = IsCurrentChat(chat)
+			? message
+			: $"Чат «{chat.Title}»: {message}";
+	}
+
+	private void OnCancelRequested(object? sender, EventArgs e)
+	{
+		_generationCts?.Cancel();
+	}
+
+	#endregion
 }

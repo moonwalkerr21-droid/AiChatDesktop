@@ -243,7 +243,7 @@ public partial class MarkdownViewControl : UserControl
 	}
 
 	/// <summary>
-	/// Оформляет таблицу: рамки ячеек, отступы, шапка и чередование фона строк.
+	/// Оформляет таблицу.
 	/// </summary>
 	private static void ApplyTable(Table table)
 	{
@@ -315,7 +315,6 @@ public partial class MarkdownViewControl : UserControl
 
 	/// <summary>
 	/// Подгоняет ширину RichTextBox под содержимое для сообщений пользователя.
-	/// Для ответов ассистента ширина не задаётся — они растягиваются на всю доступную.
 	/// </summary>
 	private void UpdateSize()
 	{

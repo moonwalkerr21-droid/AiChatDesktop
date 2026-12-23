@@ -142,7 +142,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                            <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
                                      TextWrapping="Wrap" AcceptsReturn="True"
                                      Background="#2b2a27" Foreground="{StaticResource TextPrimaryBrush}"
                                      BorderThickness="0" Padding="8" MinHeight="40" Margin="0,4,0,0"

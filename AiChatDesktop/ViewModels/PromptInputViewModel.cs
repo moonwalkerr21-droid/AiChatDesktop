@@ -1,5 +1,7 @@
 ﻿using System.Collections.ObjectModel;
+using System.Text;
 using AiChatDesktop.Models;
+using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,7 +13,12 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class PromptInputViewModel : ObservableObject
 {
+	private const int MaxAttachmentCount = 10;
+	private const long MaxSingleAttachmentSizeBytes = 5L * 1024 * 1024;
+	private const long MaxTotalAttachmentSizeBytes = 20L * 1024 * 1024;
+
 	private readonly IModelCapabilitiesService _modelCapabilities;
+	private readonly ISettingsService _settingsService;
 
 	[ObservableProperty]
 	private string _promptText = string.Empty;
@@ -34,34 +41,38 @@ public partial class PromptInputViewModel : ObservableObject
 	/// <summary>
 	/// Коллекция прикреплённых файлов.
 	/// </summary>
-	public ObservableCollection<Attachment> Attachments
-	{
-		get;
-	} = new();
+	public ObservableCollection<Attachment> Attachments { get; } = new();
 
-	/// <summary>
-	/// Событие запроса отправки.
-	/// </summary>
 	public event EventHandler? SendRequested;
-
-	/// <summary>
-	/// Событие запроса отмены.
-	/// </summary>
 	public event EventHandler? CancelRequested;
 
-	/// <summary>
-	/// Создаёт ViewModel с сервисом определения возможностей моделей.
-	/// </summary>
-	public PromptInputViewModel(IModelCapabilitiesService modelCapabilities)
+	public PromptInputViewModel(
+		IModelCapabilitiesService modelCapabilities,
+		ISettingsService settingsService)
 	{
 		_modelCapabilities = modelCapabilities;
+		_settingsService = settingsService;
 	}
 
 	/// <summary>
-	/// Устанавливает модель текущего чата и обновляет поддержку веб-поиска.
+	/// Совместимый вызов для мест, где провайдер не передаётся явно.
 	/// </summary>
-	/// <param name="modelId">Идентификатор модели.</param>
 	public void SetCurrentModel(string? modelId)
+	{
+		var settings = _settingsService.Load();
+		var provider = settings.ApiSource == ApiSourceType.CustomApi
+			? settings.CustomApiFormat
+			: (_modelCapabilities.IsAnthropicModel(modelId)
+				? ProviderType.Anthropic
+				: ProviderType.OpenAiCompatible);
+
+		SetCurrentModel(modelId, provider, settings.ApiSource);
+	}
+
+	/// <summary>
+	/// Устанавливает модель текущего чата и определяет поддержку веб-поиска.
+	/// </summary>
+	public void SetCurrentModel(string? modelId, ProviderType provider, ApiSourceType apiSource)
 	{
 		if (string.IsNullOrWhiteSpace(modelId))
 		{
@@ -72,7 +83,7 @@ public partial class PromptInputViewModel : ObservableObject
 		}
 
 		CurrentModelDisplay = modelId;
-		IsWebSearchSupported = _modelCapabilities.SupportsWebSearch(modelId);
+		IsWebSearchSupported = _modelCapabilities.SupportsWebSearch(modelId, provider, apiSource);
 
 		if (!IsWebSearchSupported)
 		{
@@ -80,23 +91,68 @@ public partial class PromptInputViewModel : ObservableObject
 		}
 	}
 
-	/// <summary>
-	/// Возвращает снимок коллекции вложений.
-	/// </summary>
 	public IReadOnlyList<Attachment> GetAttachments() => Attachments.ToList();
 
 	/// <summary>
-	/// Очищает поле ввода и вложения.
+	/// Проверяет ограничения коллекции и добавляет файл.
 	/// </summary>
+	public bool TryAddAttachment(Attachment? attachment)
+	{
+		if (attachment is null)
+		{
+			return false;
+		}
+
+		if (Attachments.Count >= MaxAttachmentCount)
+		{
+			ValidationError = $"Можно прикрепить не более {MaxAttachmentCount} файлов к одному сообщению.";
+			return false;
+		}
+
+		var attachmentSize = GetAttachmentSize(attachment);
+		if (attachmentSize > MaxSingleAttachmentSizeBytes)
+		{
+			ValidationError = "Размер одного вложения не должен превышать 5 МБ.";
+			return false;
+		}
+
+		var currentTotalSize = Attachments.Sum(GetAttachmentSize);
+		if (currentTotalSize + attachmentSize > MaxTotalAttachmentSizeBytes)
+		{
+			ValidationError = "Общий размер вложений не должен превышать 20 МБ.";
+			return false;
+		}
+
+		Attachments.Add(attachment);
+		ValidationError = null;
+		return true;
+	}
+
+	/// <summary>
+	/// Позволяет code-behind показать пользователю причину, по которой файл невозможно прикрепить или прочитать.
+	/// </summary>
+	public void ReportAttachmentError(string message)
+	{
+		ValidationError = message;
+	}
+
+	private static long GetAttachmentSize(Attachment attachment)
+	{
+		if (attachment.SizeBytes > 0)
+		{
+			return attachment.SizeBytes;
+		}
+
+		return Encoding.UTF8.GetByteCount(attachment.Content ?? string.Empty);
+	}
+
 	public void ClearInput()
 	{
 		PromptText = string.Empty;
 		Attachments.Clear();
+		ValidationError = null;
 	}
 
-	/// <summary>
-	/// Устанавливает признак активной генерации.
-	/// </summary>
 	public void SetGenerating(bool value) => IsGenerating = value;
 
 	[RelayCommand]
@@ -107,9 +163,9 @@ public partial class PromptInputViewModel : ObservableObject
 			return;
 		}
 
-		if (string.IsNullOrWhiteSpace(PromptText))
+		if (string.IsNullOrWhiteSpace(PromptText) && Attachments.Count == 0)
 		{
-			ValidationError = "Введите текст запроса.";
+			ValidationError = "Введите текст запроса или прикрепите файл.";
 			return;
 		}
 
@@ -123,18 +179,15 @@ public partial class PromptInputViewModel : ObservableObject
 	[RelayCommand]
 	private void AttachFile(Attachment? attachment)
 	{
-		if (attachment != null)
-		{
-			Attachments.Add(attachment);
-		}
+		TryAddAttachment(attachment);
 	}
 
 	[RelayCommand]
 	private void RemoveAttachment(Attachment? attachment)
 	{
-		if (attachment != null)
+		if (attachment is not null && Attachments.Remove(attachment))
 		{
-			Attachments.Remove(attachment);
+			ValidationError = null;
 		}
 	}
 }

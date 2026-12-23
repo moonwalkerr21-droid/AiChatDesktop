@@ -1,14 +1,21 @@
-﻿namespace AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Models.Enums;
+
+namespace AiChatDesktop.Services.Interfaces;
 
 /// <summary>
-/// Сервис определения возможностей модели по внешнему конфигу.
+/// Определяет возможности модели с учётом конкретного API-провайдера и источника API.
 /// </summary>
 public interface IModelCapabilitiesService
 {
 	/// <summary>
-	/// Проверяет, поддерживает ли модель веб-поиск согласно паттернам из model-capabilities.json.
+	/// Совместимый общий запрос: проверяет наличие любого правила веб-поиска.
 	/// </summary>
 	bool SupportsWebSearch(string? modelId);
+
+	/// <summary>
+	/// Проверяет поддержку веб-поиска именно для выбранного маршрута.
+	/// </summary>
+	bool SupportsWebSearch(string? modelId, ProviderType provider, ApiSourceType apiSource);
 
 	/// <summary>
 	/// Возвращает true, если модель относится к семейству Anthropic (Claude).

@@ -1,20 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using AiChatDesktop.Models;
+using AiChatDesktop.Models.Enums;
+using AiChatDesktop.Services.Interfaces;
+using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using AiChatDesktop.Models;
-using AiChatDesktop.Services.Interfaces;
-using Microsoft.Extensions.Logging;
 
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Реализация <see cref="IModelCapabilitiesService"/>.
+/// Реализует <see cref="IModelCapabilitiesService"/>.
 /// </summary>
 public class ModelCapabilitiesService : IModelCapabilitiesService
 {
 	private const string CapabilitiesFileName = "model-capabilities.json";
+	private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
 
 	private static readonly JsonSerializerOptions SerializerOptions = new()
 	{
@@ -24,20 +24,22 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 	};
 
 	private readonly ILogger<ModelCapabilitiesService> _logger;
-	private readonly string _capabilitiesPath;
-
-	private readonly ModelCapabilities _capabilities;
-	private readonly List<Regex> _webSearchRegexes;
+	private readonly IReadOnlyList<Regex> _anthropicWebSearchRegexes;
+	private readonly IReadOnlyList<Regex> _openAiResponsesWebSearchRegexes;
+	private readonly IReadOnlyList<Regex> _openAiChatCompletionsWebSearchRegexes;
 
 	/// <summary>
-	/// Создаёт сервис и читает конфиг (или использует значения по умолчанию).
+	/// Инициализирует экземпляр типа <see cref="ModelCapabilitiesService"/>.
 	/// </summary>
+	/// <param name="logger">Логгер.</param>
 	public ModelCapabilitiesService(ILogger<ModelCapabilitiesService> logger)
 	{
 		_logger = logger;
-		_capabilitiesPath = Path.Combine(AppContext.BaseDirectory, CapabilitiesFileName);
-		_capabilities = LoadCapabilities();
-		_webSearchRegexes = BuildRegexes(_capabilities.WebSearchPatterns);
+
+		var capabilities = LoadCapabilities();
+		_anthropicWebSearchRegexes = BuildRegexes(capabilities.AnthropicWebSearchPatterns);
+		_openAiResponsesWebSearchRegexes = BuildRegexes(capabilities.OpenAiResponsesWebSearchPatterns);
+		_openAiChatCompletionsWebSearchRegexes = BuildRegexes(capabilities.OpenAiChatCompletionsWebSearchPatterns);
 	}
 
 	/// <inheritdoc />
@@ -48,20 +50,29 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 			return false;
 		}
 
-		var candidates = GetIdCandidates(modelId);
+		return MatchesAny(_anthropicWebSearchRegexes, modelId)
+			|| MatchesAny(_openAiResponsesWebSearchRegexes, modelId)
+			|| MatchesAny(_openAiChatCompletionsWebSearchRegexes, modelId);
+	}
 
-		foreach (var regex in _webSearchRegexes)
+	/// <inheritdoc />
+	public bool SupportsWebSearch(string? modelId, ProviderType provider, ApiSourceType apiSource)
+	{
+		if (string.IsNullOrWhiteSpace(modelId))
 		{
-			foreach (var candidate in candidates)
-			{
-				if (regex.IsMatch(candidate))
-				{
-					return true;
-				}
-			}
+			return false;
 		}
 
-		return false;
+		IReadOnlyList<Regex> patterns = provider switch
+		{
+			ProviderType.Anthropic => _anthropicWebSearchRegexes,
+			ProviderType.OpenAiCompatible when apiSource == ApiSourceType.ProxyApi
+				=> _openAiResponsesWebSearchRegexes,
+			ProviderType.OpenAiCompatible => _openAiChatCompletionsWebSearchRegexes,
+			_ => Array.Empty<Regex>()
+		};
+
+		return MatchesAny(patterns, modelId);
 	}
 
 	/// <inheritdoc />
@@ -72,50 +83,133 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 			return false;
 		}
 
-		var id = modelId.ToLowerInvariant();
-		return id.Contains("claude") || id.StartsWith("anthropic/");
+		var id = modelId.Trim();
+		return id.Contains("claude", StringComparison.OrdinalIgnoreCase)
+			|| id.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private ModelCapabilities LoadCapabilities()
 	{
-		if (!File.Exists(_capabilitiesPath))
+		var path = Path.Combine(AppContext.BaseDirectory, CapabilitiesFileName);
+		if (!File.Exists(path))
 		{
 			_logger.LogInformation(
-				"Файл {File} не найден рядом с приложением. Используются паттерны по умолчанию.",
+				"Файл {File} не найден рядом с приложением. Используются правила по умолчанию.",
 				CapabilitiesFileName);
 			return ModelCapabilities.CreateDefault();
 		}
 
 		try
 		{
-			var json = File.ReadAllText(_capabilitiesPath);
+			var json = File.ReadAllText(path);
 			var parsed = JsonSerializer.Deserialize<ModelCapabilities>(json, SerializerOptions);
 
-			if (parsed == null
-				|| parsed.WebSearchPatterns == null
-				|| parsed.WebSearchPatterns.Count == 0)
+			if (parsed is null)
+			{
+				_logger.LogWarning("Файл {File} пуст. Используются правила по умолчанию.", CapabilitiesFileName);
+				return ModelCapabilities.CreateDefault();
+			}
+
+			if (!parsed.HasNewSchema)
+			{
+				var migrated = MigrateLegacyPatterns(parsed.LegacyWebSearchPatterns);
+				if (migrated.HasAnyProviderPatterns)
+				{
+					_logger.LogInformation(
+						"Старые правила webSearchPatterns из {File} автоматически распределены по API-маршрутам.",
+						CapabilitiesFileName);
+					return migrated;
+				}
+
+				if ((parsed.LegacyWebSearchPatterns?.Count ?? 0) > 0)
+				{
+					_logger.LogWarning(
+						"В {File} не найдено распознаваемых legacy-правил веб-поиска. Используются правила по умолчанию.",
+						CapabilitiesFileName);
+				}
+				else
+				{
+					_logger.LogInformation(
+						"В {File} не задана схема возможностей. Используются правила по умолчанию.",
+						CapabilitiesFileName);
+				}
+
+				return ModelCapabilities.CreateDefault();
+			}
+
+			if ((parsed.LegacyWebSearchPatterns?.Count ?? 0) > 0)
 			{
 				_logger.LogWarning(
-					"Файл {File} пуст или не содержит webSearchPatterns. Используются паттерны по умолчанию.",
+					"Поле webSearchPatterns в {File} больше не используется. " +
+					"Задайте правила отдельно для каждого API-маршрута.",
 					CapabilitiesFileName);
-				return ModelCapabilities.CreateDefault();
 			}
 
 			return parsed;
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
 		{
 			_logger.LogError(
 				ex,
-				"Не удалось прочитать {File}. Используются паттерны по умолчанию.",
+				"Не удалось прочитать {File}. Используются правила по умолчанию.",
 				CapabilitiesFileName);
 			return ModelCapabilities.CreateDefault();
 		}
 	}
 
-	private static List<Regex> BuildRegexes(IEnumerable<string> patterns)
+	private ModelCapabilities MigrateLegacyPatterns(IEnumerable<string>? legacyPatterns)
+	{
+		var migrated = new ModelCapabilities
+		{
+			AnthropicWebSearchPatterns = new List<string>(),
+			OpenAiResponsesWebSearchPatterns = new List<string>(),
+			OpenAiChatCompletionsWebSearchPatterns = new List<string>()
+		};
+		if (legacyPatterns is null)
+		{
+			return migrated;
+		}
+
+		foreach (var rawPattern in legacyPatterns)
+		{
+			if (string.IsNullOrWhiteSpace(rawPattern))
+			{
+				continue;
+			}
+
+			var pattern = rawPattern.Trim();
+			if (pattern.StartsWith("claude", StringComparison.OrdinalIgnoreCase)
+				|| pattern.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase))
+			{
+				migrated.AnthropicWebSearchPatterns!.Add(pattern);
+			}
+			else if (pattern.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
+					 || pattern.StartsWith("openai/", StringComparison.OrdinalIgnoreCase))
+			{
+				migrated.OpenAiResponsesWebSearchPatterns!.Add(pattern);
+			}
+			else if (pattern.StartsWith("deepseek", StringComparison.OrdinalIgnoreCase))
+			{
+				migrated.OpenAiChatCompletionsWebSearchPatterns!.Add(pattern);
+			}
+			else
+			{
+				_logger.LogWarning(
+					"Не удалось безопасно перенести старый шаблон модели {Pattern}; он пропущен.",
+					pattern);
+			}
+		}
+
+		return migrated;
+	}
+
+	private IReadOnlyList<Regex> BuildRegexes(IEnumerable<string>? patterns)
 	{
 		var result = new List<Regex>();
+		if (patterns is null)
+		{
+			return result;
+		}
 
 		foreach (var pattern in patterns)
 		{
@@ -124,23 +218,52 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 				continue;
 			}
 
-			var escaped = Regex.Escape(pattern).Replace("\\*", ".*");
-			result.Add(new Regex(
-				"^" + escaped + "$",
-				RegexOptions.IgnoreCase | RegexOptions.Compiled));
+			try
+			{
+				var escaped = Regex.Escape(pattern.Trim()).Replace("\\*", ".*");
+				result.Add(new Regex(
+					"^" + escaped + "$",
+					RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+					RegexTimeout));
+			}
+			catch (ArgumentException ex)
+			{
+				_logger.LogWarning(ex, "Пропущен некорректный шаблон модели: {Pattern}", pattern);
+			}
 		}
 
 		return result;
 	}
 
-	private static List<string> GetIdCandidates(string modelId)
+	private static bool MatchesAny(IEnumerable<Regex> regexes, string modelId)
 	{
-		var candidates = new List<string> { modelId };
-
-		int slashIndex = modelId.IndexOf('/');
-		if (slashIndex > 0 && slashIndex < modelId.Length - 1)
+		foreach (var candidate in GetIdCandidates(modelId))
 		{
-			candidates.Add(modelId.Substring(slashIndex + 1));
+			foreach (var regex in regexes)
+			{
+				try
+				{
+					if (regex.IsMatch(candidate))
+					{
+						return true;
+					}
+				}
+				catch (RegexMatchTimeoutException) {}
+			}
+		}
+
+		return false;
+	}
+
+	private static IReadOnlyList<string> GetIdCandidates(string modelId)
+	{
+		var normalized = modelId.Trim();
+		var candidates = new List<string> { normalized };
+
+		var slashIndex = normalized.LastIndexOf('/');
+		if (slashIndex >= 0 && slashIndex < normalized.Length - 1)
+		{
+			candidates.Add(normalized[(slashIndex + 1)..]);
 		}
 
 		return candidates;

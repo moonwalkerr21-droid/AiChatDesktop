@@ -1,16 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using AiChatDesktop.Models;
+﻿using AiChatDesktop.Models;
 using AiChatDesktop.Models.Dto.Proxy;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Services.Interfaces;
 using Microsoft.Extensions.Logging;
+using System.Net.Http;
+using System.Text.Json;
 
 namespace AiChatDesktop.Services;
 
@@ -56,8 +51,11 @@ public class ProxyCatalogService : IProxyCatalogService
 	private readonly ILogger<ProxyCatalogService> _logger;
 
 	/// <summary>
-	/// Создаёт сервис с зависимостями.
+	/// Инициализирует экземпляр типа <see cref="ProxyCatalogService"/>.
 	/// </summary>
+	/// <param name="httpClient">HTTP клиент.</param>
+	/// <param name="settingsService">Сервис настроек.</param>
+	/// <param name="logger">Логгер.</param>
 	public ProxyCatalogService(
 		HttpClient httpClient,
 		ISettingsService settingsService,

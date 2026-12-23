@@ -5,11 +5,10 @@ using System.Windows.Data;
 namespace AiChatDesktop.Converters;
 
 /// <summary>
-/// Конвертер для <see cref="ApiSourceType"/> и <see cref="ProviderType"/>
+/// Конвертер перечислений для отображения в пользовательском интерфейсе.
 /// </summary>
 public class EnumDisplayConverter : IValueConverter
 {
-	/// <inheritdoc />
 	public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
 	{
 		return value switch
@@ -18,11 +17,12 @@ public class EnumDisplayConverter : IValueConverter
 			ApiSourceType.ProxyApi => "ProxyAPI (российский шлюз)",
 			ProviderType.Anthropic => "Anthropic Messages API",
 			ProviderType.OpenAiCompatible => "OpenAI-совместимый API",
+			SecretStorageMode.DpapiCurrentUser => "Windows DPAPI (рекомендуется)",
+			SecretStorageMode.PortablePlainText => "Открытый текст (только API-ключ)",
 			_ => value?.ToString() ?? string.Empty
 		};
 	}
 
-	/// <inheritdoc />
 	public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
 	{
 		throw new NotSupportedException();

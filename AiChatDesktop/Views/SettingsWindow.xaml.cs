@@ -1,40 +1,67 @@
 ﻿using AiChatDesktop.ViewModels;
+using System.ComponentModel;
 using System.Windows;
 
 namespace AiChatDesktop.Views;
 
 /// <summary>
-/// Логика взаимодействия для SettingsWindow.xaml
+/// Логика окна настроек,.
 /// </summary>
 public partial class SettingsWindow : Window
 {
-    /// <summary>
-    /// Инициализирует экземпляр типа <see cref="SettingsWindow"/>.
-    /// </summary>
-    /// <param name="viewModel">ViewModel окна настроек.</param>
-    public SettingsWindow(SettingsViewModel viewModel)
-    {
-        InitializeComponent();
-        DataContext = viewModel;
-        viewModel.Saved += OnSaved;
-        viewModel.Cancelled += OnCancelled;
-    }
+	private readonly SettingsViewModel _viewModel;
 
-    /// <summary>
-    /// Закрывает окно с результатом true после успешного сохранения.
-    /// </summary>
-    private void OnSaved(object? sender, EventArgs e)
-    {
-        DialogResult = true;
-        Close();
-    }
+	public SettingsWindow(SettingsViewModel viewModel)
+	{
+		InitializeComponent();
 
-    /// <summary>
-    /// Закрывает окно с результатом false при отмене.
-    /// </summary>
-    private void OnCancelled(object? sender, EventArgs e)
-    {
-        DialogResult = false;
-        Close();
-    }
+		_viewModel = viewModel;
+		DataContext = viewModel;
+
+		ApiKeyPasswordBox.Password = viewModel.ApiKey;
+
+		viewModel.PropertyChanged += OnViewModelPropertyChanged;
+		viewModel.Saved += OnSaved;
+		viewModel.Cancelled += OnCancelled;
+		Closed += OnWindowClosed;
+	}
+
+	private void ApiKeyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+	{
+		if (_viewModel.ApiKey != ApiKeyPasswordBox.Password)
+		{
+			_viewModel.ApiKey = ApiKeyPasswordBox.Password;
+		}
+	}
+
+	private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+	{
+		if ((e.PropertyName == nameof(SettingsViewModel.ApiKey)
+			 || e.PropertyName == nameof(SettingsViewModel.IsApiKeyVisible))
+			&& !_viewModel.IsApiKeyVisible
+			&& ApiKeyPasswordBox.Password != _viewModel.ApiKey)
+		{
+			ApiKeyPasswordBox.Password = _viewModel.ApiKey;
+		}
+	}
+
+	private void OnSaved(object? sender, EventArgs e)
+	{
+		DialogResult = true;
+		Close();
+	}
+
+	private void OnCancelled(object? sender, EventArgs e)
+	{
+		DialogResult = false;
+		Close();
+	}
+
+	private void OnWindowClosed(object? sender, EventArgs e)
+	{
+		_viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+		_viewModel.Saved -= OnSaved;
+		_viewModel.Cancelled -= OnCancelled;
+		Closed -= OnWindowClosed;
+	}
 }

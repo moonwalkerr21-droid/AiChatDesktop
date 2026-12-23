@@ -15,25 +15,31 @@ using System.Text.Json;
 namespace AiChatDesktop.Providers.OpenAiCompatible;
 
 /// <summary>
-/// Реализация <see cref="IChatCompletionService"/> для OpenAI-совместимых API.
-/// При включённом веб-поиске через ProxyAPI использует Responses API.
+/// Реализация <see cref="IChatCompletionService"/>.
 /// </summary>
 public class OpenAiChatService : IChatCompletionService
 {
 	private readonly HttpClient _httpClient;
 	private readonly ISettingsService _settingsService;
+	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<OpenAiChatService> _logger;
 
 	/// <summary>
-	/// Создаёт сервис с зависимостями.
+	/// Инициализирует экземпляр типа <see cref="OpenAiChatService"/>.
 	/// </summary>
+	/// <param name="httpClient">HTTP клиент.</param>
+	/// <param name="settingsService">Сервис настроек.</param>
+	/// <param name="modelCapabilities">Сервис возможностей модели.</param>
+	/// <param name="logger">Логгер.</param>
 	public OpenAiChatService(
 		HttpClient httpClient,
 		ISettingsService settingsService,
+		IModelCapabilitiesService modelCapabilities,
 		ILogger<OpenAiChatService> logger)
 	{
 		_httpClient = httpClient;
 		_settingsService = settingsService;
+		_modelCapabilities = modelCapabilities;
 		_logger = logger;
 	}
 
@@ -47,67 +53,109 @@ public class OpenAiChatService : IChatCompletionService
 	{
 		var settings = _settingsService.Load();
 
+		if (enableWebSearch && !_modelCapabilities.SupportsWebSearch(
+			model,
+			ProviderType.OpenAiCompatible,
+			settings.ApiSource))
+		{
+			throw new ApiException($"Веб-поиск не настроен для модели '{model}' и выбранного API-маршрута.");
+		}
+
 		if (enableWebSearch && settings.ApiSource == ApiSourceType.ProxyApi)
 		{
-			await foreach (var chunk in StreamResponsesAsync(
-				messages, model, systemPrompt, enableWebSearch, settings, cancellationToken))
+			var chunks = StreamResponsesAsync(messages, model, systemPrompt, settings, cancellationToken).ConfigureAwait(false);
+
+			await foreach (var chunk in chunks)
 			{
 				yield return chunk;
 			}
+
 			yield break;
 		}
 
-		var request = BuildChatCompletionsRequest(messages, model, systemPrompt, enableWebSearch, settings);
+		var request = BuildChatCompletionsRequest(messages, model, systemPrompt, enableWebSearch);
 		var url = BuildChatCompletionsUrl(settings);
 
 		using var httpRequest = CreateChatCompletionsHttpRequest(url, settings.ApiKey, request);
 		using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+		var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
-		await foreach (var streamEvent in SseParser.ParseAsync(
-			await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
-			cancellationToken).ConfigureAwait(false))
+		var completed = false;
+		await foreach (var streamEvent in SseParser.ParseAsync(stream, cancellationToken).ConfigureAwait(false))
 		{
 			if (streamEvent.Data == OpenAiConstants.DoneMarker)
 			{
-				yield break;
+				completed = true;
+				break;
 			}
 
-			var chunk = TryExtractChatCompletionsChunk(streamEvent);
-			if (chunk is not null)
+			if (IsErrorEvent(streamEvent, out var errorMessage))
+			{
+				throw new ApiException($"OpenAI-совместимый API вернул ошибку в потоке: {errorMessage}");
+			}
+
+			var chunks = TryExtractChatCompletionsChunks(streamEvent);
+			foreach (var chunk in chunks)
 			{
 				yield return chunk;
 			}
+
+			if (HasChatCompletionsFinishReason(streamEvent))
+			{
+				completed = true;
+				break;
+			}
+		}
+
+		if (!completed && !cancellationToken.IsCancellationRequested)
+		{
+			throw new ApiException(
+				"Поток Chat Completions завершился до finish_reason или маркера [DONE]. " +
+				"Ответ может быть неполным.");
 		}
 	}
 
 	/// <summary>
-	/// Потоковое чтение ответа через Responses API (/v1/responses).
+	/// Потоковое чтение ответа через Responses API.
 	/// </summary>
 	private async IAsyncEnumerable<StreamChunk> StreamResponsesAsync(
 		IReadOnlyList<Message> messages,
 		string model,
 		string? systemPrompt,
-		bool enableWebSearch,
 		AppSettings settings,
 		[EnumeratorCancellation] CancellationToken cancellationToken)
 	{
-		var request = BuildResponsesRequest(messages, model, systemPrompt, enableWebSearch);
+		var request = BuildResponsesRequest(messages, model, systemPrompt, enableWebSearch: true);
 		var url = BuildResponsesUrl(settings);
 
 		using var httpRequest = CreateResponsesHttpRequest(url, settings.ApiKey, request);
 		using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+		var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 
-		await foreach (var streamEvent in SseParser.ParseAsync(
-			await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false),
-			cancellationToken).ConfigureAwait(false))
+		var completed = false;
+		await foreach (var streamEvent in SseParser.ParseAsync(stream, cancellationToken).ConfigureAwait(false))
 		{
-			if (TryGetResponsesTerminal(streamEvent, out var terminalType, out var errorMessage))
+			var terminalType = GetResponsesEventType(streamEvent);
+
+			if (terminalType == "response.completed")
 			{
-				if (terminalType == "response.failed")
-				{
-					throw new ApiException($"Responses API вернул ошибку: {errorMessage}");
-				}
-				yield break;
+				completed = true;
+				break;
+			}
+
+			if (terminalType == "response.failed")
+			{
+				throw new ApiException($"Responses API не смог завершить ответ: {GetApiErrorMessage(streamEvent)}");
+			}
+
+			if (terminalType == "response.incomplete")
+			{
+				throw new ApiException($"Responses API завершил ответ не полностью: {GetResponsesIncompleteReason(streamEvent)}");
+			}
+
+			if (terminalType == "error")
+			{
+				throw new ApiException($"Responses API вернул ошибку в потоке: {GetApiErrorMessage(streamEvent)}");
 			}
 
 			var chunk = TryExtractResponsesChunk(streamEvent);
@@ -116,14 +164,20 @@ public class OpenAiChatService : IChatCompletionService
 				yield return chunk;
 			}
 		}
+
+		if (!completed && !cancellationToken.IsCancellationRequested)
+		{
+			throw new ApiException(
+				"Поток Responses API завершился без события response.completed. " +
+				"Ответ может быть неполным.");
+		}
 	}
 
 	private static OpenAiRequest BuildChatCompletionsRequest(
 		IReadOnlyList<Message> messages,
 		string model,
 		string? systemPrompt,
-		bool enableWebSearch,
-		AppSettings settings)
+		bool enableWebSearch)
 	{
 		var request = new OpenAiRequest
 		{
@@ -142,21 +196,18 @@ public class OpenAiChatService : IChatCompletionService
 
 		foreach (var message in messages)
 		{
-			var content = BuildContentText(message);
 			request.Messages.Add(new OpenAiMessage
 			{
 				Role = message.Role == MessageRole.User ? "user" : "assistant",
-				Content = content
+				Content = BuildContentText(message)
 			});
 		}
 
-		if (enableWebSearch
-			&& settings.ApiSource == ApiSourceType.CustomApi
-			&& model.Contains("deepseek", StringComparison.OrdinalIgnoreCase))
+		if (enableWebSearch)
 		{
 			request.Tools = new List<OpenAiTool>
 			{
-				new OpenAiTool
+				new()
 				{
 					Type = "deepseek_web_search",
 					Name = "deepseek_web_search"
@@ -174,8 +225,7 @@ public class OpenAiChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + OpenAiConstants.ChatPath;
 		}
 
-		var baseUrl = settings.BaseUrl.TrimEnd('/');
-		return baseUrl + OpenAiConstants.ChatPath;
+		return settings.BaseUrl.TrimEnd('/') + OpenAiConstants.ChatPath;
 	}
 
 	private static HttpRequestMessage CreateChatCompletionsHttpRequest(
@@ -188,58 +238,115 @@ public class OpenAiChatService : IChatCompletionService
 			ApiConstants.AuthorizationHeader,
 			ApiConstants.BearerPrefix + apiKey);
 		request.Content = JsonContent.Create(body);
-
 		return request;
 	}
 
-	private static StreamChunk? TryExtractChatCompletionsChunk(StreamEvent streamEvent)
+	private IReadOnlyList<StreamChunk> TryExtractChatCompletionsChunks(StreamEvent streamEvent)
 	{
 		if (string.IsNullOrWhiteSpace(streamEvent.Data))
 		{
-			return null;
+			return Array.Empty<StreamChunk>();
 		}
 
 		try
 		{
-			var chunk = JsonSerializer.Deserialize<OpenAiStreamChunk>(streamEvent.Data);
-			if (chunk?.Choices?.Count > 0)
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			if (document.RootElement.ValueKind != JsonValueKind.Object
+				|| !document.RootElement.TryGetProperty("choices", out var choices)
+				|| choices.ValueKind != JsonValueKind.Array
+				|| choices.GetArrayLength() == 0)
 			{
-				var delta = chunk.Choices[0].Delta;
-
-				if (!string.IsNullOrEmpty(delta.ReasoningContent))
-				{
-					return new StreamChunk
-					{
-						Type = StreamChunkType.Reasoning,
-						Text = delta.ReasoningContent
-					};
-				}
-
-				if (!string.IsNullOrEmpty(delta.Reasoning))
-				{
-					return new StreamChunk
-					{
-						Type = StreamChunkType.Reasoning,
-						Text = delta.Reasoning
-					};
-				}
-
-				if (!string.IsNullOrEmpty(delta.Content))
-				{
-					return new StreamChunk
-					{
-						Type = StreamChunkType.Content,
-						Text = delta.Content
-					};
-				}
+				return Array.Empty<StreamChunk>();
 			}
 
-			return null;
+			if (choices[0].ValueKind != JsonValueKind.Object)
+			{
+				return Array.Empty<StreamChunk>();
+			}
+
+			var delta = choices[0].TryGetProperty("delta", out var deltaElement)
+				? deltaElement
+				: default;
+
+			if (delta.ValueKind != JsonValueKind.Object)
+			{
+				return Array.Empty<StreamChunk>();
+			}
+
+			var chunks = new List<StreamChunk>();
+			var reasoning = GetStringProperty(delta, "reasoning_content")
+				?? GetStringProperty(delta, "reasoning");
+			var content = GetStringProperty(delta, "content");
+
+			if (!string.IsNullOrEmpty(reasoning))
+			{
+				chunks.Add(new StreamChunk
+				{
+					Type = StreamChunkType.Reasoning,
+					Text = reasoning
+				});
+			}
+
+			if (!string.IsNullOrEmpty(content))
+			{
+				chunks.Add(new StreamChunk
+				{
+					Type = StreamChunkType.Content,
+					Text = content
+				});
+			}
+
+			var refusal = GetStringProperty(delta, "refusal");
+			if (!string.IsNullOrEmpty(refusal))
+			{
+				chunks.Add(new StreamChunk
+				{
+					Type = StreamChunkType.Content,
+					Text = refusal
+				});
+			}
+
+			return chunks;
 		}
-		catch (JsonException)
+		catch (JsonException ex)
 		{
-			return null;
+			_logger.LogWarning(
+				ex,
+				"Пропущено SSE-событие Chat Completions с некорректным JSON (длина: {Length}).",
+				streamEvent.Data.Length);
+			throw new ApiException("Сервер прислал некорректное событие Chat Completions.", ex);
 		}
+	}
+
+	private static bool HasChatCompletionsFinishReason(StreamEvent streamEvent)
+	{
+		if (string.IsNullOrWhiteSpace(streamEvent.Data))
+		{
+			return false;
+		}
+
+		try
+		{
+			using var document = JsonDocument.Parse(streamEvent.Data);
+			if (document.RootElement.ValueKind != JsonValueKind.Object
+				|| !document.RootElement.TryGetProperty("choices", out var choices)
+				|| choices.ValueKind != JsonValueKind.Array)
+			{
+				return false;
+			}
+
+			foreach (var choice in choices.EnumerateArray())
+			{
+				var finishReason = GetStringProperty(choice, "finish_reason");
+				if (!string.IsNullOrWhiteSpace(finishReason))
+				{
+					return true;
+				}
+			}
+		}
+		catch (JsonException) {}
+
+		return false;
 	}
 
 	private static ResponsesRequest BuildResponsesRequest(
@@ -268,7 +375,7 @@ public class OpenAiChatService : IChatCompletionService
 		{
 			request.Tools = new List<ResponsesTool>
 			{
-				new ResponsesTool { Type = "web_search" }
+				new() { Type = "web_search" }
 			};
 		}
 
@@ -282,8 +389,7 @@ public class OpenAiChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + OpenAiConstants.ResponsesPath;
 		}
 
-		var baseUrl = settings.BaseUrl.TrimEnd('/');
-		return baseUrl + OpenAiConstants.ResponsesPath;
+		return settings.BaseUrl.TrimEnd('/') + OpenAiConstants.ResponsesPath;
 	}
 
 	private static HttpRequestMessage CreateResponsesHttpRequest(
@@ -296,14 +402,10 @@ public class OpenAiChatService : IChatCompletionService
 			ApiConstants.AuthorizationHeader,
 			ApiConstants.BearerPrefix + apiKey);
 		request.Content = JsonContent.Create(body);
-
 		return request;
 	}
 
-	/// <summary>
-	/// Извлекает чанк из SSE-события Responses API.
-	/// </summary>
-	private static StreamChunk? TryExtractResponsesChunk(StreamEvent streamEvent)
+	private StreamChunk? TryExtractResponsesChunk(StreamEvent streamEvent)
 	{
 		if (string.IsNullOrWhiteSpace(streamEvent.Data))
 		{
@@ -313,104 +415,218 @@ public class OpenAiChatService : IChatCompletionService
 		try
 		{
 			using var document = JsonDocument.Parse(streamEvent.Data);
-			if (!document.RootElement.TryGetProperty("type", out var typeElement))
+			var root = document.RootElement;
+			var type = GetStringProperty(root, "type") ?? streamEvent.EventType;
+
+			if (type is "response.output_text.delta" or "response.refusal.delta")
 			{
-				return null;
+				var text = GetStringProperty(root, "delta");
+				return string.IsNullOrEmpty(text)
+					? null
+					: new StreamChunk { Type = StreamChunkType.Content, Text = text };
 			}
 
-			var type = typeElement.GetString();
-
-			if (type == "response.output_text.delta")
+			if (type is "response.reasoning_text.delta" or "response.reasoning_summary_text.delta")
 			{
-				if (document.RootElement.TryGetProperty("delta", out var deltaElement))
-				{
-					var text = deltaElement.GetString();
-					if (!string.IsNullOrEmpty(text))
-					{
-						return new StreamChunk
-						{
-							Type = StreamChunkType.Content,
-							Text = text
-						};
-					}
-				}
-			}
-			else if (type == "response.reasoning_text.delta"
-					 || type == "response.reasoning_summary_text.delta")
-			{
-				if (document.RootElement.TryGetProperty("delta", out var deltaElement))
-				{
-					var text = deltaElement.GetString();
-					if (!string.IsNullOrEmpty(text))
-					{
-						return new StreamChunk
-						{
-							Type = StreamChunkType.Reasoning,
-							Text = text
-						};
-					}
-				}
+				var text = GetStringProperty(root, "delta");
+				return string.IsNullOrEmpty(text)
+					? null
+					: new StreamChunk { Type = StreamChunkType.Reasoning, Text = text };
 			}
 		}
-		catch (JsonException)
+		catch (JsonException ex)
 		{
+			if (streamEvent.EventType is "response.output_text.delta"
+				or "response.refusal.delta"
+				or "response.reasoning_text.delta"
+				or "response.reasoning_summary_text.delta")
+			{
+				_logger.LogWarning(
+					ex,
+					"Responses API прислал некорректное событие {EventType} (длина: {Length}).",
+					streamEvent.EventType,
+					streamEvent.Data.Length);
+				throw new ApiException("Responses API прислал некорректный фрагмент ответа.", ex);
+			}
 		}
 
 		return null;
 	}
 
-	/// <summary>
-	/// Проверяет, является ли событие терминальным (completed / failed / incomplete).
-	/// </summary>
-	private static bool TryGetResponsesTerminal(
-		StreamEvent streamEvent,
-		out string? terminalType,
-		out string? errorMessage)
+	private static string? GetResponsesEventType(StreamEvent streamEvent)
 	{
-		terminalType = null;
-		errorMessage = null;
-
 		if (string.IsNullOrWhiteSpace(streamEvent.Data))
 		{
-			return false;
+			return streamEvent.EventType;
 		}
 
 		try
 		{
 			using var document = JsonDocument.Parse(streamEvent.Data);
-			if (!document.RootElement.TryGetProperty("type", out var typeElement))
-			{
-				return false;
-			}
-
-			var type = typeElement.GetString();
-			if (type == "response.completed"
-				|| type == "response.failed"
-				|| type == "response.incomplete")
-			{
-				terminalType = type;
-
-				if (type == "response.failed"
-					&& document.RootElement.TryGetProperty("error", out var errorElement))
-				{
-					if (errorElement.TryGetProperty("message", out var messageElement))
-					{
-						errorMessage = messageElement.GetString();
-					}
-					else
-					{
-						errorMessage = errorElement.ToString();
-					}
-				}
-
-				return true;
-			}
+			return GetStringProperty(document.RootElement, "type") ?? streamEvent.EventType;
 		}
 		catch (JsonException)
 		{
+			return streamEvent.EventType;
+		}
+	}
+
+	private static string GetApiErrorMessage(StreamEvent streamEvent)
+	{
+		if (TryParseJson(streamEvent.Data, out var document))
+		{
+			using (document)
+			{
+				var root = document.RootElement;
+				if (TryGetNestedString(root, "response", "error", "message", out var responseMessage)
+					|| TryGetNestedString(root, "error", "message", out responseMessage))
+				{
+					return responseMessage;
+				}
+
+				if (root.ValueKind == JsonValueKind.Object
+					&& root.TryGetProperty("error", out var error))
+				{
+					if (error.ValueKind == JsonValueKind.String
+						&& !string.IsNullOrWhiteSpace(error.GetString()))
+					{
+						return error.GetString()!;
+					}
+
+					if (error.ValueKind == JsonValueKind.Object)
+					{
+						var errorText = GetStringProperty(error, "message")
+							?? GetStringProperty(error, "detail")
+							?? GetStringProperty(error, "code")
+							?? GetStringProperty(error, "type");
+						if (!string.IsNullOrWhiteSpace(errorText))
+						{
+							return errorText;
+						}
+					}
+				}
+
+				var message = GetStringProperty(root, "message");
+				if (!string.IsNullOrWhiteSpace(message))
+				{
+					return message;
+				}
+
+				var errorCode = GetStringProperty(root, "code")
+					?? GetStringProperty(root, "type");
+				if (!string.IsNullOrWhiteSpace(errorCode))
+				{
+					return errorCode;
+				}
+			}
+		}
+
+		return "причина не указана";
+	}
+
+	private static string GetResponsesIncompleteReason(StreamEvent streamEvent)
+	{
+		if (TryParseJson(streamEvent.Data, out var document))
+		{
+			using (document)
+			{
+				var root = document.RootElement;
+				if (TryGetNestedString(root, "response", "incomplete_details", "reason", out var reason)
+					|| TryGetNestedString(root, "incomplete_details", "reason", out reason))
+				{
+					return reason;
+				}
+			}
+		}
+
+		return "причина не указана";
+	}
+
+	private static bool IsErrorEvent(StreamEvent streamEvent, out string message)
+	{
+		message = string.Empty;
+		if (string.Equals(streamEvent.EventType, "error", StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(GetResponsesEventType(streamEvent), "error", StringComparison.OrdinalIgnoreCase))
+		{
+			message = GetApiErrorMessage(streamEvent);
+			return true;
+		}
+
+		if (TryParseJson(streamEvent.Data, out var document))
+		{
+			using (document)
+			{
+				if (document.RootElement.ValueKind == JsonValueKind.Object
+					&& document.RootElement.TryGetProperty("error", out var error)
+					&& error.ValueKind != JsonValueKind.Null
+					&& error.ValueKind != JsonValueKind.False)
+				{
+					message = GetApiErrorMessage(streamEvent);
+					return true;
+				}
+			}
 		}
 
 		return false;
+	}
+
+	private static bool TryParseJson(string json, out JsonDocument document)
+	{
+		try
+		{
+			document = JsonDocument.Parse(json);
+			return true;
+		}
+		catch (JsonException)
+		{
+			document = null!;
+			return false;
+		}
+	}
+
+	private static bool TryGetNestedString(
+		JsonElement element,
+		string firstProperty,
+		string secondProperty,
+		out string value)
+	{
+		value = string.Empty;
+		return element.ValueKind == JsonValueKind.Object
+			&& element.TryGetProperty(firstProperty, out var first)
+			&& first.ValueKind == JsonValueKind.Object
+			&& first.TryGetProperty(secondProperty, out var second)
+			&& second.ValueKind == JsonValueKind.String
+			&& !string.IsNullOrWhiteSpace(value = second.GetString() ?? string.Empty);
+	}
+
+	private static bool TryGetNestedString(
+		JsonElement element,
+		string firstProperty,
+		string secondProperty,
+		string thirdProperty,
+		out string value)
+	{
+		value = string.Empty;
+		return element.ValueKind == JsonValueKind.Object
+			&& element.TryGetProperty(firstProperty, out var first)
+			&& first.ValueKind == JsonValueKind.Object
+			&& first.TryGetProperty(secondProperty, out var second)
+			&& second.ValueKind == JsonValueKind.Object
+			&& second.TryGetProperty(thirdProperty, out var third)
+			&& third.ValueKind == JsonValueKind.String
+			&& !string.IsNullOrWhiteSpace(value = third.GetString() ?? string.Empty);
+	}
+
+	private static string? GetStringProperty(JsonElement element, string propertyName)
+	{
+		if (element.ValueKind == JsonValueKind.Object
+			&& element.TryGetProperty(propertyName, out var property)
+			&& property.ValueKind == JsonValueKind.String)
+		{
+			return property.GetString();
+		}
+
+		return null;
 	}
 
 	private static string BuildContentText(Message message)
@@ -448,11 +664,20 @@ public class OpenAiChatService : IChatCompletionService
 			return response;
 		}
 
-		var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-		_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+		try
+		{
+			var errorBody = await response.Content
+				.ReadAsStringAsync(cancellationToken)
+				.ConfigureAwait(false);
+			_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
 
-		throw new ApiException(
-			$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
-			(int)response.StatusCode);
+			throw new ApiException(
+				$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
+				(int)response.StatusCode);
+		}
+		finally
+		{
+			response.Dispose();
+		}
 	}
 }

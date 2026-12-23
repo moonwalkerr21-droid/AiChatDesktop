@@ -4,70 +4,194 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
-/// Логика взаимодействия для ChatFeedControl.xaml
+/// Логика ленты сообщений: управление подписками и ненавязчивая автопрокрутка.
 /// </summary>
 public partial class ChatFeedControl : UserControl
 {
-    private ChatFeedViewModel? _viewModel;
+	private readonly HashSet<Message> _subscribedMessages = new();
+	private ChatFeedViewModel? _viewModel;
+	private bool _isNearBottom = true;
+	private bool _scrollToEndQueued;
 
-    /// <summary>
-    /// Инициализирует экземпляр типа <see cref="ChatFeedControl"/>.
-    /// </summary>
-    public ChatFeedControl()
-    {
-        InitializeComponent();
-        DataContextChanged += OnDataContextChanged;
-    }
+	public ChatFeedControl()
+	{
+		InitializeComponent();
 
-    /// <summary>
-    /// Перепривязывает подписки к новой ViewModel.
-    /// </summary>
-    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (_viewModel is not null)
-            _viewModel.Messages.CollectionChanged -= OnMessagesChanged;
+		DataContextChanged += OnDataContextChanged;
+		Loaded += OnLoaded;
+		Unloaded += OnUnloaded;
+		MessageScroll.ScrollChanged += OnMessageScrollChanged;
+	}
 
-        _viewModel = DataContext as ChatFeedViewModel;
-        if (_viewModel is not null)
-            _viewModel.Messages.CollectionChanged += OnMessagesChanged;
-    }
+	private void OnLoaded(object sender, RoutedEventArgs e)
+	{
+		AttachToViewModel();
+		_isNearBottom = true;
+		QueueScrollToEnd(force: true);
+	}
 
-    /// <summary>
-    /// Подписывается на новые сообщения для отслеживания стриминга и скроллит вниз.
-    /// </summary>
-    private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.OldItems is not null)
-        {
-            foreach (Message oldMessage in e.OldItems)
-            {
-                oldMessage.PropertyChanged -= OnMessagePropertyChanged;
-            }
-        }
+	private void OnUnloaded(object sender, RoutedEventArgs e)
+	{
+		DetachFromViewModel();
+	}
 
-        if (e.NewItems is not null)
-        {
-            foreach (Message newMessage in e.NewItems)
-            {
-                newMessage.PropertyChanged += OnMessagePropertyChanged;
-            }
-        }
+	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+	{
+		AttachToViewModel();
+	}
 
-        MessageScroll.ScrollToEnd();
-    }
+	private void AttachToViewModel()
+	{
+		DetachFromViewModel();
 
-    /// <summary>
-    /// Скроллит вниз при обновлении текста сообщения.
-    /// </summary>
-    private void OnMessagePropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(Message.Text))
-        {
-            MessageScroll.ScrollToEnd();
-        }
-    }
+		_viewModel = DataContext as ChatFeedViewModel;
+		if (_viewModel is null)
+		{
+			return;
+		}
+
+		_viewModel.Messages.CollectionChanged += OnMessagesChanged;
+		SynchronizeMessageSubscriptions();
+		_isNearBottom = true;
+
+		if (IsLoaded)
+		{
+			QueueScrollToEnd(force: true);
+		}
+	}
+
+	private void DetachFromViewModel()
+	{
+		if (_viewModel is not null)
+		{
+			_viewModel.Messages.CollectionChanged -= OnMessagesChanged;
+		}
+
+		foreach (var message in _subscribedMessages)
+		{
+			message.PropertyChanged -= OnMessagePropertyChanged;
+		}
+
+		_subscribedMessages.Clear();
+		_viewModel = null;
+	}
+
+	private void SynchronizeMessageSubscriptions()
+	{
+		if (_viewModel is null)
+		{
+			return;
+		}
+
+		var currentMessages = new HashSet<Message>(_viewModel.Messages);
+
+		foreach (var oldMessage in _subscribedMessages.Except(currentMessages).ToList())
+		{
+			oldMessage.PropertyChanged -= OnMessagePropertyChanged;
+			_subscribedMessages.Remove(oldMessage);
+		}
+
+		foreach (var newMessage in currentMessages.Except(_subscribedMessages))
+		{
+			newMessage.PropertyChanged += OnMessagePropertyChanged;
+			_subscribedMessages.Add(newMessage);
+		}
+	}
+
+	private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+	{
+		if (_viewModel is null)
+		{
+			return;
+		}
+
+		var wasAtBottom = _isNearBottom;
+
+		if (e.Action == NotifyCollectionChangedAction.Reset)
+		{
+			SynchronizeMessageSubscriptions();
+			_isNearBottom = true;
+			QueueScrollToEnd(force: true);
+			return;
+		}
+
+		if (e.OldItems is not null)
+		{
+			foreach (Message oldMessage in e.OldItems)
+			{
+				Unsubscribe(oldMessage);
+			}
+		}
+
+		if (e.NewItems is not null)
+		{
+			foreach (Message newMessage in e.NewItems)
+			{
+				Subscribe(newMessage);
+			}
+		}
+
+		if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace)
+		{
+			QueueScrollToEnd(force: false, wasNearBottom: wasAtBottom);
+		}
+	}
+
+	private void Subscribe(Message message)
+	{
+		if (_subscribedMessages.Add(message))
+		{
+			message.PropertyChanged += OnMessagePropertyChanged;
+		}
+	}
+
+	private void Unsubscribe(Message message)
+	{
+		if (_subscribedMessages.Remove(message))
+		{
+			message.PropertyChanged -= OnMessagePropertyChanged;
+		}
+	}
+
+	private void OnMessagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+	{
+		if (e.PropertyName is nameof(Message.Text)
+			or nameof(Message.ReasoningText))
+		{
+			QueueScrollToEnd();
+		}
+	}
+
+	private void OnMessageScrollChanged(object sender, ScrollChangedEventArgs e)
+	{
+		const double bottomThreshold = 48.0;
+		_isNearBottom = MessageScroll.ScrollableHeight - MessageScroll.VerticalOffset <= bottomThreshold;
+	}
+
+	private void QueueScrollToEnd(bool force = false, bool? wasNearBottom = null)
+	{
+		var shouldScroll = force || (wasNearBottom ?? _isNearBottom);
+		if (!shouldScroll || _scrollToEndQueued || !IsLoaded)
+		{
+			return;
+		}
+
+		_scrollToEndQueued = true;
+		Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+		{
+			_scrollToEndQueued = false;
+
+			if (!IsLoaded || (!force && !_isNearBottom))
+			{
+				return;
+			}
+
+			MessageScroll.ScrollToEnd();
+		}));
+	}
 }

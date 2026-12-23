@@ -1,6 +1,9 @@
 {
-  "webSearchPatterns": [
-    "claude-*",
+  "anthropicWebSearchPatterns": [
+    "claude-*"
+  ],
+  "openAiResponsesWebSearchPatterns": [
     "gpt-5*"
-  ]
+  ],
+  "openAiChatCompletionsWebSearchPatterns": []
 }

@@ -1,4 +1,5 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Models;
+using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,71 +13,50 @@ public partial class SettingsViewModel : ObservableObject
 {
 	private readonly ISettingsService _settingsService;
 
-	/// <summary>
-	/// Доступные источники API.
-	/// </summary>
-	public IReadOnlyList<ApiSourceType> AvailableApiSources
-	{
-		get;
-	} = new[]
+	public IReadOnlyList<ApiSourceType> AvailableApiSources { get; } = new[]
 	{
 		ApiSourceType.CustomApi,
 		ApiSourceType.ProxyApi
 	};
 
-	/// <summary>
-	/// Доступные форматы API для режима «Свой API».
-	/// </summary>
-	public IReadOnlyList<ProviderType> AvailableCustomFormats
-	{
-		get;
-	} = new[]
+	public IReadOnlyList<ProviderType> AvailableCustomFormats { get; } = new[]
 	{
 		ProviderType.OpenAiCompatible,
 		ProviderType.Anthropic
 	};
 
-	[ObservableProperty]
-	private ApiSourceType _apiSource;
+	public IReadOnlyList<SecretStorageMode> AvailableSecretStorageModes { get; } = new[]
+	{
+		SecretStorageMode.DpapiCurrentUser,
+		SecretStorageMode.PortablePlainText
+	};
 
-	[ObservableProperty]
-	private ProviderType _customApiFormat;
+	[ObservableProperty] private ApiSourceType _apiSource;
+	[ObservableProperty] private ProviderType _customApiFormat;
+	[ObservableProperty] private SecretStorageMode _selectedSecretStorageMode = SecretStorageMode.DpapiCurrentUser;
+	[ObservableProperty] private string _baseUrl = string.Empty;
+	[ObservableProperty] private string _apiKey = string.Empty;
+	[ObservableProperty] private string _systemPrompt = string.Empty;
+	[ObservableProperty] private bool _isApiKeyVisible;
+	[ObservableProperty] private string? _validationError;
 
-	[ObservableProperty]
-	private string _baseUrl = string.Empty;
-
-	[ObservableProperty]
-	private string _apiKey = string.Empty;
-
-	[ObservableProperty]
-	private string _systemPrompt = string.Empty;
-
-	[ObservableProperty]
-	private string? _validationError;
-
-	/// <summary>
-	/// Признак режима «Свой API» (для скрытия/показа полей в XAML).
-	/// </summary>
 	public bool IsCustomApi => ApiSource == ApiSourceType.CustomApi;
-
-	/// <summary>
-	/// Признак режима «ProxyAPI» (для скрытия/показа полей в XAML).
-	/// </summary>
 	public bool IsProxyApi => ApiSource == ApiSourceType.ProxyApi;
 
-	/// <summary>
-	/// Событие успешного сохранения.
-	/// </summary>
-	public event EventHandler? Saved;
+	public string StorageModeDescription => SelectedSecretStorageMode switch
+	{
+		SecretStorageMode.DpapiCurrentUser =>
+			"Рекомендуется. Ключ шифруется Windows DPAPI и доступен только текущей учётной записи Windows. При переносе на другой компьютер ключ потребуется ввести повторно.",
 
-	/// <summary>
-	/// Событие отмены.
-	/// </summary>
+		SecretStorageMode.PortablePlainText =>
+			"ВНИМАНИЕ: только API-ключ будет храниться открытым текстом в settings.json. Любой, кто получит файл, сможет прочитать ключ. База чатов всё равно останется зашифрованной DPAPI и привязанной к этой учётной записи Windows.",
+
+		_ => string.Empty
+	};
+
+	public event EventHandler? Saved;
 	public event EventHandler? Cancelled;
 
-	/// <summary>
-	/// Инициализирует экземпляр типа <see cref="SettingsViewModel"/>.
-	/// </summary>
 	public SettingsViewModel(ISettingsService settingsService)
 	{
 		_settingsService = settingsService;
@@ -86,17 +66,25 @@ public partial class SettingsViewModel : ObservableObject
 	private void Load()
 	{
 		var settings = _settingsService.Load();
+
 		ApiSource = settings.ApiSource;
 		CustomApiFormat = settings.CustomApiFormat;
+		SelectedSecretStorageMode = settings.SecretStorageMode;
 		BaseUrl = settings.BaseUrl;
 		ApiKey = settings.ApiKey;
 		SystemPrompt = settings.SystemPrompt;
+		ValidationError = settings.ApiKeyWarning;
 	}
 
 	partial void OnApiSourceChanged(ApiSourceType value)
 	{
 		OnPropertyChanged(nameof(IsCustomApi));
 		OnPropertyChanged(nameof(IsProxyApi));
+	}
+
+	partial void OnSelectedSecretStorageModeChanged(SecretStorageMode value)
+	{
+		OnPropertyChanged(nameof(StorageModeDescription));
 	}
 
 	[RelayCommand]
@@ -110,20 +98,23 @@ public partial class SettingsViewModel : ObservableObject
 
 		if (string.IsNullOrWhiteSpace(ApiKey))
 		{
-			ValidationError = "Укажите ApiKey.";
+			ValidationError = "Укажите API-ключ.";
 			return;
 		}
 
 		try
 		{
-			var settings = _settingsService.Load();
-			settings.ApiSource = ApiSource;
-			settings.CustomApiFormat = CustomApiFormat;
-			settings.BaseUrl = BaseUrl.Trim();
-			settings.ApiKey = ApiKey.Trim();
-			settings.SystemPrompt = SystemPrompt;
-			_settingsService.Save(settings);
+			var settings = new AppSettings
+			{
+				ApiSource = ApiSource,
+				CustomApiFormat = CustomApiFormat,
+				SecretStorageMode = SelectedSecretStorageMode,
+				BaseUrl = BaseUrl.Trim(),
+				ApiKey = ApiKey.Trim(),
+				SystemPrompt = SystemPrompt
+			};
 
+			_settingsService.Save(settings);
 			ValidationError = null;
 			Saved?.Invoke(this, EventArgs.Empty);
 		}
