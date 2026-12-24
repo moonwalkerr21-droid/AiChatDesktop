@@ -14,304 +14,446 @@ namespace AiChatDesktop.Services;
 /// </summary>
 public class ChatStorageService : IChatStorageService, IDisposable
 {
-	private const string LegacyDatabaseFileName = "chats.db";
-	private const string EncryptedDatabaseFileName = "chats.encrypted.db";
-	private const string DatabaseKeyFileName = "chats.db.key";
-	private const string ChatsCollectionName = "chats";
+    #region Data
+    private const string LegacyDatabaseFileName = "chats.db";
+    private const string EncryptedDatabaseFileName = "chats.encrypted.db";
+    private const string DatabaseKeyFileName = "chats.db.key";
+    private const string ChatsCollectionName = "chats";
 
-	private readonly LiteDatabase _database;
-	private readonly ILiteCollection<Chat> _chats;
+    private readonly LiteDatabase _database;
+    private readonly ILiteCollection<Chat> _chats;
+    #endregion
 
-	/// <summary>
-	/// Инициализирует экземпляр типа <see cref="ChatStorageService"/>.
-	/// </summary>
-	public ChatStorageService()
-	{
-		var directory = AppContext.BaseDirectory;
-		var legacyPath = Path.Combine(directory, LegacyDatabaseFileName);
-		var encryptedPath = Path.Combine(directory, EncryptedDatabaseFileName);
-		var keyPath = Path.Combine(directory, DatabaseKeyFileName);
+    #region .ctor
+    /// <summary>
+    /// Инициализирует экземпляр типа <see cref="ChatStorageService"/>.
+    /// </summary>
+    public ChatStorageService()
+    {
+        var directory = AppContext.BaseDirectory;
 
-		try
-		{
-			var password = LoadOrCreateDatabasePassword(keyPath, encryptedPath);
-			EnsureEncryptedDatabase(legacyPath, encryptedPath, password);
+        var legacyPath = Path.Combine(directory, LegacyDatabaseFileName);
+        var encryptedPath = Path.Combine(directory, EncryptedDatabaseFileName);
+        var keyPath = Path.Combine(directory, DatabaseKeyFileName);
 
-			_database = new LiteDatabase(new ConnectionString
-			{
-				Filename = encryptedPath,
-				Password = password
-			});
+        try
+        {
+            var password = LoadOrCreateDatabasePassword(
+                keyPath,
+                encryptedPath);
 
-			_chats = _database.GetCollection<Chat>(ChatsCollectionName);
-		}
-		catch (Exception ex)
-		{
-			throw new StorageException(
-				"Не удалось открыть зашифрованную базу чатов. Не удаляйте chats.db.key и не переносите зашифрованную базу без резервного способа восстановления.",
-				ex);
-		}
-	}
+            EnsureEncryptedDatabase(
+                legacyPath,
+                encryptedPath,
+                password);
 
-	private static string LoadOrCreateDatabasePassword(string keyPath, string encryptedDatabasePath)
-	{
-		if (File.Exists(keyPath))
-		{
-			var protectedKey = File.ReadAllText(keyPath).Trim();
-			return WindowsDpapi.UnprotectString(protectedKey);
-		}
+            _database = new LiteDatabase(new ConnectionString
+            {
+                Filename = encryptedPath,
+                Password = password
+            });
 
-		if (File.Exists(encryptedDatabasePath))
-		{
-			throw new InvalidOperationException("Найдена зашифрованная база, но отсутствует chats.db.key. Создавать новую базу вместо существующей небезопасно.");
-		}
+            _chats = _database.GetCollection<Chat>(ChatsCollectionName);
 
-		var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-		AtomicFile.WriteAllText(keyPath, WindowsDpapi.ProtectString(password));
-		return password;
-	}
+            _chats.EnsureIndex(chat => chat.UpdatedAt);
+        }
+        catch (Exception ex)
+        {
+            throw new StorageException(
+                "Не удалось открыть зашифрованную базу чатов. Не удаляйте chats.db.key и не переносите зашифрованную базу без резервного способа восстановления.",
+                ex);
+        }
+    }
+    #endregion
 
-	private static void EnsureEncryptedDatabase(
-		string legacyPath,
-		string encryptedPath,
-		string password)
-	{
-		var legacyLogPath = legacyPath + "-log";
+    #region Public
+    /// <inheritdoc />
+    public IReadOnlyList<Chat> GetAllChats()
+    {
+        try
+        {
+            return _chats.Query()
+                .OrderByDescending(chat => chat.UpdatedAt)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            throw new StorageException(
+                "Не удалось загрузить список чатов.",
+                ex);
+        }
+    }
 
-		if (File.Exists(encryptedPath))
-		{
-			VerifyEncryptedDatabase(encryptedPath, password, expectedChats: null);
+    /// <inheritdoc />
+    public Chat? GetChat(Guid chatId)
+    {
+        try
+        {
+            return _chats.FindById(chatId);
+        }
+        catch (Exception ex)
+        {
+            throw new StorageException(
+                $"Не удалось загрузить чат {chatId}.",
+                ex);
+        }
+    }
 
-			DeleteLegacyDatabaseFiles(legacyPath);
-			return;
-		}
+    /// <inheritdoc />
+    public void SaveChat(Chat chat)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
 
-		if (!File.Exists(legacyPath))
-		{
-			if (File.Exists(legacyLogPath))
-			{
-				throw new InvalidOperationException(
-					"Обнаружен журнал старой базы chats.db-log без основного chats.db. Автоматическое создание новой базы отменено, чтобы не скрыть возможную потерю данных.");
-			}
+        try
+        {
+            chat.UpdatedAt = DateTime.UtcNow;
+            _chats.Upsert(chat);
+        }
+        catch (Exception ex)
+        {
+            throw new StorageException(
+                $"Не удалось сохранить чат {chat.Id}.",
+                ex);
+        }
+    }
 
-			CreateEmptyEncryptedDatabase(encryptedPath, password);
-			VerifyEncryptedDatabase(encryptedPath, password, expectedChats: Array.Empty<Chat>());
-			return;
-		}
+    /// <inheritdoc />
+    public void DeleteChat(Guid chatId)
+    {
+        try
+        {
+            _chats.Delete(chatId);
+        }
+        catch (Exception ex)
+        {
+            throw new StorageException(
+                $"Не удалось удалить чат {chatId}.",
+                ex);
+        }
+    }
 
-		MigrateLegacyDatabase(legacyPath, encryptedPath, password);
-	}
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _database.Dispose();
+    }
+    #endregion
 
-	private static void MigrateLegacyDatabase(
-		string legacyPath,
-		string encryptedPath,
-		string password)
-	{
-		var temporaryPath = encryptedPath + ".migration.tmp";
-		if (File.Exists(temporaryPath))
-		{
-			File.Delete(temporaryPath);
-		}
+    #region Private
+    /// <summary>
+    /// Загружает пароль базы или создаёт новый.
+    /// </summary>
+    private static string LoadOrCreateDatabasePassword(
+        string keyPath,
+        string encryptedDatabasePath)
+    {
+        if (File.Exists(keyPath))
+        {
+            var protectedKey = File.ReadAllText(keyPath).Trim();
 
-		try
-		{
-			List<Chat> chats;
-			using (var legacyDatabase = new LiteDatabase(legacyPath))
-			{
-				chats = legacyDatabase
-					.GetCollection<Chat>(ChatsCollectionName)
-					.FindAll()
-					.ToList();
-			}
+            return WindowsDpapi.UnprotectString(protectedKey);
+        }
 
-			using (var encryptedDatabase = new LiteDatabase(new ConnectionString
-			{
-				Filename = temporaryPath,
-				Password = password
-			}))
-			{
-				var targetChats = encryptedDatabase.GetCollection<Chat>(ChatsCollectionName);
-				foreach (var chat in chats)
-				{
-					targetChats.Upsert(chat);
-				}
-			}
+        if (File.Exists(encryptedDatabasePath))
+        {
+            throw new InvalidOperationException(
+                "Найдена зашифрованная база, но отсутствует chats.db.key. Создавать новую базу вместо существующей небезопасно.");
+        }
 
-			VerifyEncryptedDatabase(temporaryPath, password, chats);
+        var password = Convert.ToHexString(
+            RandomNumberGenerator.GetBytes(32));
 
-			File.Move(temporaryPath, encryptedPath);
+        AtomicFile.WriteAllText(
+            keyPath,
+            WindowsDpapi.ProtectString(password));
 
-			DeleteLegacyDatabaseFiles(legacyPath);
-		}
-		finally
-		{
-			try
-			{
-				if (File.Exists(temporaryPath))
-				{
-					File.Delete(temporaryPath);
-				}
+        return password;
+    }
 
-				if (File.Exists(temporaryPath + "-log"))
-				{
-					File.Delete(temporaryPath + "-log");
-				}
-			}
-			catch {}
-		}
-	}
+    /// <summary>
+    /// Проверяет наличие зашифрованной базы и при необходимости выполняет миграцию.
+    /// </summary>
+    private static void EnsureEncryptedDatabase(
+        string legacyPath,
+        string encryptedPath,
+        string password)
+    {
+        var legacyLogPath = legacyPath + "-log";
 
-	private static void DeleteLegacyDatabaseFiles(string legacyPath)
-	{
-		foreach (var path in new[] { legacyPath, legacyPath + "-log" })
-		{
-			if (File.Exists(path))
-			{
-				File.Delete(path);
-			}
-		}
-	}
+        if (File.Exists(encryptedPath))
+        {
+            VerifyEncryptedDatabase(
+                encryptedPath,
+                password,
+                expectedChats: null);
 
-	private static void CreateEmptyEncryptedDatabase(string path, string password)
-	{
-		using var database = new LiteDatabase(new ConnectionString
-		{
-			Filename = path,
-			Password = password
-		});
+            DeleteLegacyDatabaseFiles(legacyPath);
 
-		_ = database.GetCollection<Chat>(ChatsCollectionName);
-	}
+            return;
+        }
 
-	private static void VerifyEncryptedDatabase(
-		string path,
-		string password,
-		IReadOnlyList<Chat>? expectedChats)
-	{
-		using var database = new LiteDatabase(new ConnectionString
-		{
-			Filename = path,
-			Password = password
-		});
+        if (!File.Exists(legacyPath))
+        {
+            if (File.Exists(legacyLogPath))
+            {
+                throw new InvalidOperationException(
+                    "Обнаружен журнал старой базы chats.db-log без основного chats.db. Автоматическое создание новой базы отменено, чтобы не скрыть возможную потерю данных.");
+            }
 
-		if (expectedChats is null)
-		{
-			_ = database.GetCollection<Chat>(ChatsCollectionName).Count();
-			return;
-		}
+            CreateEmptyEncryptedDatabase(
+                encryptedPath,
+                password);
 
-		var actualChats = database.GetCollection<Chat>(ChatsCollectionName).FindAll().ToList();
-		var expectedFingerprint = ComputeChatsFingerprint(expectedChats);
-		var actualFingerprint = ComputeChatsFingerprint(actualChats);
+            VerifyEncryptedDatabase(
+                encryptedPath,
+                password,
+                expectedChats: Array.Empty<Chat>());
 
-		if (!CryptographicOperations.FixedTimeEquals(expectedFingerprint, actualFingerprint))
-		{
-			throw new InvalidDataException("Проверка миграции не пройдена: содержимое зашифрованной базы не совпадает с исходной историей.");
-		}
-	}
+            return;
+        }
 
-	private static byte[] ComputeChatsFingerprint(IEnumerable<Chat> chats)
-	{
-		var builder = new StringBuilder();
+        MigrateLegacyDatabase(
+            legacyPath,
+            encryptedPath,
+            password);
+    }
 
-		foreach (var chat in chats.OrderBy(item => item.Id))
-		{
-			AppendFingerprintValue(builder, chat.Id.ToString("N"));
-			AppendFingerprintValue(builder, chat.Title);
-			AppendFingerprintValue(builder, ((int)chat.Provider).ToString(System.Globalization.CultureInfo.InvariantCulture));
-			AppendFingerprintValue(builder, chat.ModelId);
-			AppendFingerprintValue(builder, chat.CreatedAt.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-			AppendFingerprintValue(builder, chat.UpdatedAt.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-			AppendFingerprintValue(builder, chat.Messages.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>
+    /// Переносит данные из старой базы в зашифрованную.
+    /// </summary>
+    private static void MigrateLegacyDatabase(
+        string legacyPath,
+        string encryptedPath,
+        string password)
+    {
+        var temporaryPath = encryptedPath + ".migration.tmp";
 
-			foreach (var message in chat.Messages)
-			{
-				AppendFingerprintValue(builder, message.Id.ToString("N"));
-				AppendFingerprintValue(builder, message.ChatId.ToString("N"));
-				AppendFingerprintValue(builder, ((int)message.Role).ToString(System.Globalization.CultureInfo.InvariantCulture));
-				AppendFingerprintValue(builder, message.Text);
-				AppendFingerprintValue(builder, message.ReasoningText);
-				AppendFingerprintValue(builder, message.CreatedAt.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-				AppendFingerprintValue(builder, message.Attachments.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (File.Exists(temporaryPath))
+        {
+            File.Delete(temporaryPath);
+        }
 
-				foreach (var attachment in message.Attachments)
-				{
-					AppendFingerprintValue(builder, attachment.FileName);
-					AppendFingerprintValue(builder, attachment.Content);
-					AppendFingerprintValue(builder, attachment.SizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
-				}
-			}
-		}
+        try
+        {
+            List<Chat> chats;
 
-		return SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()));
-	}
+            using (var legacyDatabase = new LiteDatabase(legacyPath))
+            {
+                chats = legacyDatabase
+                    .GetCollection<Chat>(ChatsCollectionName)
+                    .FindAll()
+                    .ToList();
+            }
 
-	private static void AppendFingerprintValue(StringBuilder builder, string? value)
-	{
-		value ??= string.Empty;
-		builder.Append(value.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
-		builder.Append(':');
-		builder.Append(value);
-		builder.Append('|');
-	}
+            using (var encryptedDatabase = new LiteDatabase(new ConnectionString
+            {
+                Filename = temporaryPath,
+                Password = password
+            }))
+            {
+                var targetChats = encryptedDatabase
+                    .GetCollection<Chat>(ChatsCollectionName);
 
-	/// <inheritdoc />
-	public IReadOnlyList<Chat> GetAllChats()
-	{
-		try
-		{
-			return _chats.FindAll().OrderByDescending(chat => chat.UpdatedAt).ToList();
-		}
-		catch (Exception ex)
-		{
-			throw new StorageException("Не удалось загрузить список чатов.", ex);
-		}
-	}
+                foreach (var chat in chats)
+                {
+                    targetChats.Upsert(chat);
+                }
+            }
 
-	/// <inheritdoc />
-	public Chat? GetChat(Guid chatId)
-	{
-		try
-		{
-			return _chats.FindById(chatId);
-		}
-		catch (Exception ex)
-		{
-			throw new StorageException($"Не удалось загрузить чат {chatId}.", ex);
-		}
-	}
+            VerifyEncryptedDatabase(
+                temporaryPath,
+                password,
+                chats);
 
-	/// <inheritdoc />
-	public void SaveChat(Chat chat)
-	{
-		ArgumentNullException.ThrowIfNull(chat);
+            File.Move(
+                temporaryPath,
+                encryptedPath);
 
-		try
-		{
-			chat.UpdatedAt = DateTime.UtcNow;
-			_chats.Upsert(chat);
-		}
-		catch (Exception ex)
-		{
-			throw new StorageException($"Не удалось сохранить чат {chat.Id}.", ex);
-		}
-	}
+            DeleteLegacyDatabaseFiles(legacyPath);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temporaryPath))
+                {
+                    File.Delete(temporaryPath);
+                }
 
-	/// <inheritdoc />
-	public void DeleteChat(Guid chatId)
-	{
-		try
-		{
-			_chats.Delete(chatId);
-		}
-		catch (Exception ex)
-		{
-			throw new StorageException($"Не удалось удалить чат {chatId}.", ex);
-		}
-	}
+                if (File.Exists(temporaryPath + "-log"))
+                {
+                    File.Delete(temporaryPath + "-log");
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
 
-	/// <summary>
-	/// Освобождает ресурсы LiteDB.
-	/// </summary>
-	public void Dispose() => _database.Dispose();
+    /// <summary>
+    /// Удаляет файлы старой базы.
+    /// </summary>
+    private static void DeleteLegacyDatabaseFiles(string legacyPath)
+    {
+        foreach (var path in new[]
+        {
+            legacyPath,
+            legacyPath + "-log"
+        })
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Создаёт пустую зашифрованную базу.
+    /// </summary>
+    private static void CreateEmptyEncryptedDatabase(
+        string path,
+        string password)
+    {
+        using var database = new LiteDatabase(new ConnectionString
+        {
+            Filename = path,
+            Password = password
+        });
+
+        _ = database.GetCollection<Chat>(ChatsCollectionName);
+    }
+
+    /// <summary>
+    /// Проверяет доступность и целостность зашифрованной базы.
+    /// </summary>
+    private static void VerifyEncryptedDatabase(
+        string path,
+        string password,
+        IReadOnlyList<Chat>? expectedChats)
+    {
+        using var database = new LiteDatabase(new ConnectionString
+        {
+            Filename = path,
+            Password = password
+        });
+
+        if (expectedChats is null)
+        {
+            _ = database
+                .GetCollection<Chat>(ChatsCollectionName)
+                .Count();
+
+            return;
+        }
+
+        var actualChats = database
+            .GetCollection<Chat>(ChatsCollectionName)
+            .FindAll()
+            .ToList();
+
+        var expectedFingerprint = ComputeChatsFingerprint(expectedChats);
+        var actualFingerprint = ComputeChatsFingerprint(actualChats);
+
+        if (!CryptographicOperations.FixedTimeEquals(
+            expectedFingerprint,
+            actualFingerprint))
+        {
+            throw new InvalidDataException(
+                "Проверка миграции не пройдена: содержимое зашифрованной базы не совпадает с исходной историей.");
+        }
+    }
+
+    /// <summary>
+    /// Вычисляет контрольную сумму содержимого чатов.
+    /// </summary>
+    private static byte[] ComputeChatsFingerprint(IEnumerable<Chat> chats)
+    {
+        var builder = new StringBuilder();
+
+        foreach (var chat in chats.OrderBy(item => item.Id))
+        {
+            AppendFingerprintValue(builder, chat.Id.ToString("N"));
+            AppendFingerprintValue(builder, chat.Title);
+            AppendFingerprintValue(
+                builder,
+                ((int)chat.Provider).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+
+            AppendFingerprintValue(builder, chat.ModelId);
+
+            AppendFingerprintValue(
+                builder,
+                chat.CreatedAt.ToUniversalTime().Ticks.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+
+            AppendFingerprintValue(
+                builder,
+                chat.UpdatedAt.ToUniversalTime().Ticks.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+
+            AppendFingerprintValue(
+                builder,
+                chat.Messages.Count.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture));
+
+            foreach (var message in chat.Messages)
+            {
+                AppendFingerprintValue(builder, message.Id.ToString("N"));
+                AppendFingerprintValue(builder, message.ChatId.ToString("N"));
+
+                AppendFingerprintValue(
+                    builder,
+                    ((int)message.Role).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+
+                AppendFingerprintValue(builder, message.Text);
+                AppendFingerprintValue(builder, message.ReasoningText);
+
+                AppendFingerprintValue(
+                    builder,
+                    message.CreatedAt.ToUniversalTime().Ticks.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+
+                AppendFingerprintValue(
+                    builder,
+                    message.Attachments.Count.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+
+                foreach (var attachment in message.Attachments)
+                {
+                    AppendFingerprintValue(builder, attachment.FileName);
+                    AppendFingerprintValue(builder, attachment.Content);
+
+                    AppendFingerprintValue(
+                        builder,
+                        attachment.SizeBytes.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        return SHA256.HashData(
+            Encoding.UTF8.GetBytes(builder.ToString()));
+    }
+
+    /// <summary>
+    /// Добавляет значение в буфер контрольной суммы.
+    /// </summary>
+    private static void AppendFingerprintValue(
+        StringBuilder builder,
+        string? value)
+    {
+        value ??= string.Empty;
+
+        builder.Append(
+            value.Length.ToString(
+                System.Globalization.CultureInfo.InvariantCulture));
+
+        builder.Append(':');
+        builder.Append(value);
+        builder.Append('|');
+    }
+    #endregion
 }

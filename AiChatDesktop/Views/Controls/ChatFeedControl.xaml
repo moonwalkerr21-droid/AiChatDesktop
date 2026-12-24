@@ -91,11 +91,30 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
+                            <controls:MarkdownViewControl Markdown="{Binding Text}" IsUser="False">
+                                <controls:MarkdownViewControl.Style>
+                                    <Style TargetType="{x:Type controls:MarkdownViewControl}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStreaming}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </controls:MarkdownViewControl.Style>
+                            </controls:MarkdownViewControl>
+
                             <ItemsControl ItemsSource="{Binding Parts}">
                                 <ItemsControl.Style>
                                     <Style TargetType="ItemsControl">
                                         <Setter Property="Visibility" Value="Visible"/>
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStreaming}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsEditing}" Value="True">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                             </DataTrigger>

@@ -5,130 +5,226 @@ using System.Windows.Threading;
 namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
-/// Собирает мелкие SSE-фрагменты и обновляет модель сообщения ограниченное число раз в секунду.
+/// Собирает фрагменты потокового ответа и ограничивает частоту обновления интерфейса.
 /// </summary>
 internal sealed class MessageStreamUpdateBuffer : IDisposable
 {
-	private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(80);
+    #region Data
+    private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(100);
 
-	private readonly Message _message;
-	private readonly Dispatcher _dispatcher;
-	private readonly DispatcherTimer _timer;
-	private readonly StringBuilder _contentBuffer = new();
-	private readonly StringBuilder _reasoningBuffer = new();
+    private readonly object _syncRoot = new();
 
-	private bool _isCompleted;
+    private readonly Message _message;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _timer;
 
-	public MessageStreamUpdateBuffer(Message message, Dispatcher dispatcher)
-	{
-		_message = message ?? throw new ArgumentNullException(nameof(message));
-		_dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+    private readonly StringBuilder _contentBuffer = new();
+    private readonly StringBuilder _reasoningBuffer = new();
 
-		_timer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
-		{
-			Interval = FlushInterval
-		};
-		_timer.Tick += OnTimerTick;
-		_timer.Start();
-	}
+    private bool _isCompleted;
+    #endregion
 
-	/// <summary>
-	/// Добавляет входящий фрагмент в соответствующий буфер.
-	/// </summary>
-	public void Append(StreamChunk chunk)
-	{
-		ArgumentNullException.ThrowIfNull(chunk);
+    #region .ctor
+    /// <summary>
+    /// Инициализирует буфер потокового ответа.
+    /// </summary>
+    public MessageStreamUpdateBuffer(
+        Message message,
+        Dispatcher dispatcher)
+    {
+        _message = message
+            ?? throw new ArgumentNullException(nameof(message));
 
-		if (!_dispatcher.CheckAccess())
-		{
-			if (!_dispatcher.HasShutdownStarted && !_dispatcher.HasShutdownFinished)
-			{
-				_dispatcher.Invoke(() => AppendCore(chunk));
-			}
+        _dispatcher = dispatcher
+            ?? throw new ArgumentNullException(nameof(dispatcher));
 
-			return;
-		}
+        _dispatcher.VerifyAccess();
 
-		AppendCore(chunk);
-	}
+        _message.BeginStreaming();
 
-	/// <summary>
-	/// Немедленно публикует накопленные данные и останавливает таймер.
-	/// </summary>
-	public void Complete()
-	{
-		if (!_dispatcher.CheckAccess())
-		{
-			if (!_dispatcher.HasShutdownStarted && !_dispatcher.HasShutdownFinished)
-			{
-				_dispatcher.Invoke(CompleteCore);
-			}
+        _timer = new DispatcherTimer(
+            DispatcherPriority.Background,
+            _dispatcher)
+        {
+            Interval = FlushInterval
+        };
 
-			return;
-		}
+        _timer.Tick += OnTimerTick;
+        _timer.Start();
+    }
+    #endregion
 
-		CompleteCore();
-	}
+    #region Public
+    /// <summary>
+    /// Добавляет входящий фрагмент в соответствующий буфер.
+    /// </summary>
+    public void Append(StreamChunk chunk)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
 
-	public void Dispose()
-	{
-		Complete();
-	}
+        if (string.IsNullOrEmpty(chunk.Text))
+        {
+            return;
+        }
 
-	private void AppendCore(StreamChunk chunk)
-	{
-		if (_isCompleted || string.IsNullOrEmpty(chunk.Text))
-		{
-			return;
-		}
+        lock (_syncRoot)
+        {
+            if (_isCompleted)
+            {
+                return;
+            }
 
-		if (chunk.Type == StreamChunkType.Reasoning)
-		{
-			_reasoningBuffer.Append(chunk.Text);
-		}
-		else
-		{
-			_contentBuffer.Append(chunk.Text);
-		}
-	}
+            if (chunk.Type == StreamChunkType.Reasoning)
+            {
+                _reasoningBuffer.Append(chunk.Text);
+            }
+            else
+            {
+                _contentBuffer.Append(chunk.Text);
+            }
+        }
+    }
 
-	private void OnTimerTick(object? sender, EventArgs e)
-	{
-		FlushPending();
-	}
+    /// <summary>
+    /// Немедленно публикует оставшиеся данные и останавливает таймер.
+    /// </summary>
+    public void Complete()
+    {
+        if (_dispatcher.CheckAccess())
+        {
+            CompleteCore();
+            return;
+        }
 
-	private void FlushPending()
-	{
-		if (_isCompleted)
-		{
-			return;
-		}
+        if (_dispatcher.HasShutdownStarted
+            || _dispatcher.HasShutdownFinished)
+        {
+            DiscardPending();
+            return;
+        }
 
-		if (_reasoningBuffer.Length > 0)
-		{
-			var reasoning = _reasoningBuffer.ToString();
-			_reasoningBuffer.Clear();
-			_message.ReasoningText += reasoning;
-		}
+        try
+        {
+            _dispatcher.Invoke(
+                (Action)CompleteCore,
+                DispatcherPriority.Send);
+        }
+        catch (InvalidOperationException)
+        {
+            DiscardPending();
+        }
+        catch (TaskCanceledException)
+        {
+            DiscardPending();
+        }
+    }
 
-		if (_contentBuffer.Length > 0)
-		{
-			var content = _contentBuffer.ToString();
-			_contentBuffer.Clear();
-			_message.Text += content;
-		}
-	}
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Complete();
+    }
+    #endregion
 
-	private void CompleteCore()
-	{
-		if (_isCompleted)
-		{
-			return;
-		}
+    #region Private
+    /// <summary>
+    /// Обрабатывает срабатывание таймера.
+    /// </summary>
+    private void OnTimerTick(object? sender, EventArgs e)
+    {
+        FlushPending();
+    }
 
-		_timer.Stop();
-		_timer.Tick -= OnTimerTick;
-		FlushPending();
-		_isCompleted = true;
-	}
+    /// <summary>
+    /// Извлекает накопленные данные и обновляет модель сообщения.
+    /// </summary>
+    private void FlushPending()
+    {
+        string content;
+        string reasoning;
+
+        lock (_syncRoot)
+        {
+            if (_isCompleted)
+            {
+                return;
+            }
+
+            content = _contentBuffer.ToString();
+            reasoning = _reasoningBuffer.ToString();
+
+            _contentBuffer.Clear();
+            _reasoningBuffer.Clear();
+        }
+
+        ApplyPending(content, reasoning);
+    }
+
+    /// <summary>
+    /// Применяет накопленные фрагменты к сообщению.
+    /// </summary>
+    private void ApplyPending(string content, string reasoning)
+    {
+        if (!string.IsNullOrEmpty(reasoning))
+        {
+            _message.ReasoningText += reasoning;
+        }
+
+        if (!string.IsNullOrEmpty(content))
+        {
+            _message.AppendStreamingText(content);
+        }
+    }
+
+    /// <summary>
+    /// Завершает потоковую генерацию и публикует оставшиеся фрагменты.
+    /// </summary>
+    private void CompleteCore()
+    {
+        string content;
+        string reasoning;
+
+        lock (_syncRoot)
+        {
+            if (_isCompleted)
+            {
+                return;
+            }
+
+            _isCompleted = true;
+
+            content = _contentBuffer.ToString();
+            reasoning = _reasoningBuffer.ToString();
+
+            _contentBuffer.Clear();
+            _reasoningBuffer.Clear();
+        }
+
+        _timer.Stop();
+        _timer.Tick -= OnTimerTick;
+
+        ApplyPending(content, reasoning);
+
+        _message.CompleteStreaming();
+    }
+
+    /// <summary>
+    /// Отбрасывает оставшиеся данные после завершения работы Dispatcher.
+    /// </summary>
+    private void DiscardPending()
+    {
+        lock (_syncRoot)
+        {
+            if (_isCompleted)
+            {
+                return;
+            }
+
+            _isCompleted = true;
+
+            _contentBuffer.Clear();
+            _reasoningBuffer.Clear();
+        }
+    }
+    #endregion
 }
