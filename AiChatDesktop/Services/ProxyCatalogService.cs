@@ -1,4 +1,5 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Infrastructure.Networking;
+using AiChatDesktop.Models;
 using AiChatDesktop.Models.Dto.Proxy;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
@@ -14,16 +15,7 @@ namespace AiChatDesktop.Services;
 /// </summary>
 public class ProxyCatalogService : IProxyCatalogService
 {
-	/// <summary>
-	/// Вендоры, с которыми приложение умеет работать.
-	/// </summary>
-	private static readonly HashSet<string> SupportedVendors = new(StringComparer.OrdinalIgnoreCase)
-	{
-		"anthropic",
-		"openai",
-		"deepseek"
-	};
-
+	#region Data
 	/// <summary>
 	/// Стоп-слова в идентификаторе модели для отсеивания не-чатовых моделей.
 	/// </summary>
@@ -49,7 +41,9 @@ public class ProxyCatalogService : IProxyCatalogService
 	private readonly HttpClient _httpClient;
 	private readonly ISettingsService _settingsService;
 	private readonly ILogger<ProxyCatalogService> _logger;
+	#endregion
 
+	#region .ctor
 	/// <summary>
 	/// Инициализирует экземпляр типа <see cref="ProxyCatalogService"/>.
 	/// </summary>
@@ -65,72 +59,83 @@ public class ProxyCatalogService : IProxyCatalogService
 		_settingsService = settingsService;
 		_logger = logger;
 	}
+	#endregion
 
+	#region Public
 	/// <inheritdoc />
 	public async Task<IReadOnlyList<ProxyModelInfo>> GetCatalogAsync(CancellationToken cancellationToken)
 	{
 		var settings = _settingsService.Load();
+
 		if (string.IsNullOrWhiteSpace(settings.ApiKey))
 		{
 			throw new ApiException("Не задан ApiKey для ProxyAPI. Укажите его в настройках.");
 		}
 
 		var url = ApiConstants.ProxyApiBaseUrl + ApiConstants.ProxyApiModelsPath;
-		using var request = new HttpRequestMessage(HttpMethod.Get, url);
-		request.Headers.Add(
-			ApiConstants.AuthorizationHeader,
-			ApiConstants.BearerPrefix + settings.ApiKey);
 
-		using var response = await _httpClient
-			.SendAsync(request, cancellationToken)
+		using var request = new HttpRequestMessage(HttpMethod.Get, url);
+
+		request.Headers.Add(ApiConstants.AuthorizationHeader, ApiConstants.BearerPrefix + settings.ApiKey);
+
+		using var response = await _httpClient.SendAsync(request, cancellationToken)
 			.ConfigureAwait(false);
 
 		if (!response.IsSuccessStatusCode)
 		{
-			var errorBody = await response.Content
-				.ReadAsStringAsync(cancellationToken)
+			var errorPreview = await HttpContentPreviewReader.ReadPreviewAsync(
+				response.Content,
+				cancellationToken)
 				.ConfigureAwait(false);
-			_logger.LogError("Каталог моделей вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
 
-			throw new ApiException(
-				$"Не удалось получить каталог моделей: {(int)response.StatusCode} {errorBody}",
-				(int)response.StatusCode);
+			_logger.LogError("Каталог моделей ProxyAPI вернул HTTP {StatusCode}. Тело ответа не записывается в лог.", (int)response.StatusCode);
+
+			throw new ApiException($"Не удалось получить каталог моделей: {(int)response.StatusCode} {errorPreview}", (int)response.StatusCode);
 		}
 
-		var json = await response.Content
-			.ReadAsStringAsync(cancellationToken)
+		var json = await response.Content.ReadAsStringAsync(cancellationToken)
 			.ConfigureAwait(false);
-		_logger.LogDebug("Ответ /v1/models: {Json}", json);
 
-		return ParseCatalog(json);
+		var models = ParseCatalog(json);
+
+		_logger.LogDebug("Каталог ProxyAPI загружен: {ModelCount} поддерживаемых моделей.", models.Count);
+
+		return models;
 	}
+	#endregion
 
+	#region Private
 	/// <summary>
 	/// Парсит JSON-ответ каталога, фильтрует модели и определяет формат API.
 	/// </summary>
 	private static IReadOnlyList<ProxyModelInfo> ParseCatalog(string json)
 	{
 		ProxyModelsResponse? parsed;
+
 		try
 		{
 			parsed = JsonSerializer.Deserialize<ProxyModelsResponse>(json);
 		}
 		catch (JsonException ex)
 		{
-			var preview = json.Length > 500 ? json.Substring(0, 500) : json;
-			throw new ApiException(
-				$"Не удалось разобрать ответ каталога моделей: {ex.Message}. Ответ сервера: {preview}",
-				ex);
+			var preview = json.Length > 500
+				? json.Substring(0, 500)
+				: json;
+
+			throw new ApiException($"Не удалось разобрать ответ каталога моделей: {ex.Message}. Ответ сервера: {preview}", ex);
 		}
 
 		if (parsed?.Data == null || parsed.Data.Count == 0)
 		{
-			var preview = json.Length > 500 ? json.Substring(0, 500) : json;
-			throw new ApiException(
-				$"Каталог моделей пуст. Проверьте ключ ProxyAPI или повторите позже. Ответ сервера: {preview}");
+			var preview = json.Length > 500
+				? json.Substring(0, 500)
+				: json;
+
+			throw new ApiException($"Каталог моделей пуст. Проверьте ключ ProxyAPI или повторите позже. Ответ сервера: {preview}");
 		}
 
 		var result = new List<ProxyModelInfo>();
+
 		foreach (var entry in parsed.Data)
 		{
 			if (string.IsNullOrWhiteSpace(entry.Id))
@@ -138,7 +143,7 @@ public class ProxyCatalogService : IProxyCatalogService
 				continue;
 			}
 
-			if (!IsSupportedVendor(entry.OwnedBy))
+			if (!ProxyApiModelSupport.IsSupportedVendor(entry.OwnedBy))
 			{
 				continue;
 			}
@@ -148,7 +153,7 @@ public class ProxyCatalogService : IProxyCatalogService
 				continue;
 			}
 
-			var provider = string.IsNullOrWhiteSpace(entry.OwnedBy) ? "other" : entry.OwnedBy!;
+			var provider = entry.OwnedBy!.Trim();
 			var format = DetermineFormat(entry);
 
 			result.Add(new ProxyModelInfo
@@ -162,27 +167,12 @@ public class ProxyCatalogService : IProxyCatalogService
 
 		if (result.Count == 0)
 		{
-			throw new ApiException(
-				"Каталог моделей не содержит поддерживаемых моделей. Проверьте ключ ProxyAPI или повторите позже.");
+			throw new ApiException("Каталог ProxyAPI не содержит поддерживаемых моделей. Проверьте доступность моделей для вашего API-ключа.");
 		}
 
-		return result
-			.OrderBy(m => m.Provider, StringComparer.OrdinalIgnoreCase)
-			.ThenBy(m => m.CatalogId, StringComparer.OrdinalIgnoreCase)
-			.ToList();
-	}
-
-	/// <summary>
-	/// Проверяет, относится ли вендор к белому списку поддерживаемых.
-	/// </summary>
-	private static bool IsSupportedVendor(string? ownedBy)
-	{
-		if (string.IsNullOrWhiteSpace(ownedBy))
-		{
-			return false;
-		}
-
-		return SupportedVendors.Contains(ownedBy);
+		return result.OrderBy(model => model.Provider, StringComparer.OrdinalIgnoreCase)
+					 .ThenBy(model => model.CatalogId, StringComparer.OrdinalIgnoreCase)
+					 .ToList();
 	}
 
 	/// <summary>
@@ -209,7 +199,7 @@ public class ProxyCatalogService : IProxyCatalogService
 	}
 
 	/// <summary>
-	/// Определяет формат API для модели: Anthropic для Claude, OpenAI-совместимый для остальных.
+	/// Определяет формат API для модели.
 	/// </summary>
 	private static ProviderType DetermineFormat(ProxyModelEntry entry)
 	{
@@ -225,4 +215,5 @@ public class ProxyCatalogService : IProxyCatalogService
 
 		return ProviderType.OpenAiCompatible;
 	}
+	#endregion
 }

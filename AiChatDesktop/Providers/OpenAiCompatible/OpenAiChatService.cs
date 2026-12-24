@@ -1,4 +1,5 @@
 ﻿using AiChatDesktop.Infrastructure;
+using AiChatDesktop.Infrastructure.Networking;
 using AiChatDesktop.Models;
 using AiChatDesktop.Models.Dto;
 using AiChatDesktop.Models.Enums;
@@ -19,11 +20,14 @@ namespace AiChatDesktop.Providers.OpenAiCompatible;
 /// </summary>
 public class OpenAiChatService : IChatCompletionService
 {
+	#region Data
 	private readonly HttpClient _httpClient;
 	private readonly ISettingsService _settingsService;
 	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<OpenAiChatService> _logger;
+	#endregion
 
+	#region .ctor
 	/// <summary>
 	/// Инициализирует экземпляр типа <see cref="OpenAiChatService"/>.
 	/// </summary>
@@ -42,7 +46,9 @@ public class OpenAiChatService : IChatCompletionService
 		_modelCapabilities = modelCapabilities;
 		_logger = logger;
 	}
+	#endregion
 
+	#region Public
 	/// <inheritdoc />
 	public async IAsyncEnumerable<StreamChunk> StreamMessageAsync(
 		IReadOnlyList<Message> messages,
@@ -53,10 +59,8 @@ public class OpenAiChatService : IChatCompletionService
 	{
 		var settings = _settingsService.Load();
 
-		if (enableWebSearch && !_modelCapabilities.SupportsWebSearch(
-			model,
-			ProviderType.OpenAiCompatible,
-			settings.ApiSource))
+		if (enableWebSearch
+			&& !_modelCapabilities.SupportsWebSearch(model, ProviderType.OpenAiCompatible, settings.ApiSource))
 		{
 			throw new ApiException($"Веб-поиск не настроен для модели '{model}' и выбранного API-маршрута.");
 		}
@@ -109,12 +113,12 @@ public class OpenAiChatService : IChatCompletionService
 
 		if (!completed && !cancellationToken.IsCancellationRequested)
 		{
-			throw new ApiException(
-				"Поток Chat Completions завершился до finish_reason или маркера [DONE]. " +
-				"Ответ может быть неполным.");
+			throw new ApiException("Поток Chat Completions завершился до finish_reason или маркера [DONE]. Ответ может быть неполным.");
 		}
 	}
+	#endregion
 
+	#region Private
 	/// <summary>
 	/// Потоковое чтение ответа через Responses API.
 	/// </summary>
@@ -167,17 +171,11 @@ public class OpenAiChatService : IChatCompletionService
 
 		if (!completed && !cancellationToken.IsCancellationRequested)
 		{
-			throw new ApiException(
-				"Поток Responses API завершился без события response.completed. " +
-				"Ответ может быть неполным.");
+			throw new ApiException("Поток Responses API завершился без события response.completed. Ответ может быть неполным.");
 		}
 	}
 
-	private static OpenAiRequest BuildChatCompletionsRequest(
-		IReadOnlyList<Message> messages,
-		string model,
-		string? systemPrompt,
-		bool enableWebSearch)
+	private static OpenAiRequest BuildChatCompletionsRequest(IReadOnlyList<Message> messages, string model, string? systemPrompt, bool enableWebSearch)
 	{
 		var request = new OpenAiRequest
 		{
@@ -225,18 +223,18 @@ public class OpenAiChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + OpenAiConstants.ChatPath;
 		}
 
-		return settings.BaseUrl.TrimEnd('/') + OpenAiConstants.ChatPath;
+		if (!ApiBaseUrlValidator.TryNormalize(settings.BaseUrl, out var baseUrl, out var errorMessage))
+		{
+			throw new ApiException(errorMessage);
+		}
+
+		return baseUrl + OpenAiConstants.ChatPath;
 	}
 
-	private static HttpRequestMessage CreateChatCompletionsHttpRequest(
-		string url,
-		string apiKey,
-		OpenAiRequest body)
+	private static HttpRequestMessage CreateChatCompletionsHttpRequest(string url, string apiKey, OpenAiRequest body)
 	{
 		var request = new HttpRequestMessage(HttpMethod.Post, url);
-		request.Headers.Add(
-			ApiConstants.AuthorizationHeader,
-			ApiConstants.BearerPrefix + apiKey);
+		request.Headers.Add(ApiConstants.AuthorizationHeader, ApiConstants.BearerPrefix + apiKey);
 		request.Content = JsonContent.Create(body);
 		return request;
 	}
@@ -274,8 +272,7 @@ public class OpenAiChatService : IChatCompletionService
 			}
 
 			var chunks = new List<StreamChunk>();
-			var reasoning = GetStringProperty(delta, "reasoning_content")
-				?? GetStringProperty(delta, "reasoning");
+			var reasoning = GetStringProperty(delta, "reasoning_content") ?? GetStringProperty(delta, "reasoning");
 			var content = GetStringProperty(delta, "content");
 
 			if (!string.IsNullOrEmpty(reasoning))
@@ -344,16 +341,12 @@ public class OpenAiChatService : IChatCompletionService
 				}
 			}
 		}
-		catch (JsonException) {}
+		catch (JsonException) { }
 
 		return false;
 	}
 
-	private static ResponsesRequest BuildResponsesRequest(
-		IReadOnlyList<Message> messages,
-		string model,
-		string? systemPrompt,
-		bool enableWebSearch)
+	private static ResponsesRequest BuildResponsesRequest(IReadOnlyList<Message> messages, string model, string? systemPrompt, bool enableWebSearch)
 	{
 		var request = new ResponsesRequest
 		{
@@ -389,18 +382,18 @@ public class OpenAiChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + OpenAiConstants.ResponsesPath;
 		}
 
-		return settings.BaseUrl.TrimEnd('/') + OpenAiConstants.ResponsesPath;
+		if (!ApiBaseUrlValidator.TryNormalize(settings.BaseUrl, out var baseUrl, out var errorMessage))
+		{
+			throw new ApiException(errorMessage);
+		}
+
+		return baseUrl + OpenAiConstants.ResponsesPath;
 	}
 
-	private static HttpRequestMessage CreateResponsesHttpRequest(
-		string url,
-		string apiKey,
-		ResponsesRequest body)
+	private static HttpRequestMessage CreateResponsesHttpRequest(string url, string apiKey, ResponsesRequest body)
 	{
 		var request = new HttpRequestMessage(HttpMethod.Post, url);
-		request.Headers.Add(
-			ApiConstants.AuthorizationHeader,
-			ApiConstants.BearerPrefix + apiKey);
+		request.Headers.Add(ApiConstants.AuthorizationHeader, ApiConstants.BearerPrefix + apiKey);
 		request.Content = JsonContent.Create(body);
 		return request;
 	}
@@ -584,11 +577,7 @@ public class OpenAiChatService : IChatCompletionService
 		}
 	}
 
-	private static bool TryGetNestedString(
-		JsonElement element,
-		string firstProperty,
-		string secondProperty,
-		out string value)
+	private static bool TryGetNestedString(JsonElement element, string firstProperty, string secondProperty, out string value)
 	{
 		value = string.Empty;
 		return element.ValueKind == JsonValueKind.Object
@@ -599,12 +588,7 @@ public class OpenAiChatService : IChatCompletionService
 			&& !string.IsNullOrWhiteSpace(value = second.GetString() ?? string.Empty);
 	}
 
-	private static bool TryGetNestedString(
-		JsonElement element,
-		string firstProperty,
-		string secondProperty,
-		string thirdProperty,
-		out string value)
+	private static bool TryGetNestedString(JsonElement element, string firstProperty, string secondProperty, string thirdProperty, out string value)
 	{
 		value = string.Empty;
 		return element.ValueKind == JsonValueKind.Object
@@ -650,14 +634,13 @@ public class OpenAiChatService : IChatCompletionService
 		return builder.ToString();
 	}
 
-	private async Task<HttpResponseMessage> SendAsync(
-		HttpRequestMessage request,
-		CancellationToken cancellationToken)
+	private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 	{
 		var response = await _httpClient.SendAsync(
 			request,
 			HttpCompletionOption.ResponseHeadersRead,
-			cancellationToken).ConfigureAwait(false);
+			cancellationToken)
+			.ConfigureAwait(false);
 
 		if (response.IsSuccessStatusCode)
 		{
@@ -666,13 +649,17 @@ public class OpenAiChatService : IChatCompletionService
 
 		try
 		{
-			var errorBody = await response.Content
-				.ReadAsStringAsync(cancellationToken)
+			var errorPreview = await HttpContentPreviewReader.ReadPreviewAsync(
+				response.Content,
+				cancellationToken)
 				.ConfigureAwait(false);
-			_logger.LogError("API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+
+			_logger.LogError(
+				"OpenAI-совместимый API вернул HTTP {StatusCode}. Тело ответа не записывается в лог.",
+				(int)response.StatusCode);
 
 			throw new ApiException(
-				$"API вернул ошибку {(int)response.StatusCode}: {errorBody}",
+				$"API вернул ошибку {(int)response.StatusCode}: {errorPreview}",
 				(int)response.StatusCode);
 		}
 		finally
@@ -680,4 +667,5 @@ public class OpenAiChatService : IChatCompletionService
 			response.Dispose();
 		}
 	}
+	#endregion
 }

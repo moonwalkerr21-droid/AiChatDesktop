@@ -1,4 +1,5 @@
 ﻿using AiChatDesktop.Infrastructure;
+using AiChatDesktop.Infrastructure.Networking;
 using AiChatDesktop.Models;
 using AiChatDesktop.Models.Dto;
 using AiChatDesktop.Models.Enums;
@@ -19,6 +20,7 @@ namespace AiChatDesktop.Providers.Anthropic;
 /// </summary>
 public class AnthropicChatService : IChatCompletionService
 {
+	#region Data
 	private const string TextDeltaType = "text_delta";
 	private const string ThinkingDeltaType = "thinking_delta";
 	private const string ContentBlockDeltaEvent = "content_block_delta";
@@ -28,7 +30,9 @@ public class AnthropicChatService : IChatCompletionService
 	private readonly ISettingsService _settingsService;
 	private readonly IModelCapabilitiesService _modelCapabilities;
 	private readonly ILogger<AnthropicChatService> _logger;
+	#endregion
 
+	#region .ctor
 	/// <summary>
 	/// Инициализирует экземпляр типа <see cref="AnthropicChatService"/>.
 	/// </summary>
@@ -47,7 +51,9 @@ public class AnthropicChatService : IChatCompletionService
 		_modelCapabilities = modelCapabilities;
 		_logger = logger;
 	}
+	#endregion
 
+	#region Public
 	/// <inheritdoc />
 	public async IAsyncEnumerable<StreamChunk> StreamMessageAsync(
 		IReadOnlyList<Message> messages,
@@ -58,10 +64,7 @@ public class AnthropicChatService : IChatCompletionService
 	{
 		var settings = _settingsService.Load();
 
-		if (enableWebSearch && !_modelCapabilities.SupportsWebSearch(
-			model,
-			ProviderType.Anthropic,
-			settings.ApiSource))
+		if (enableWebSearch && !_modelCapabilities.SupportsWebSearch(model, ProviderType.Anthropic, settings.ApiSource))
 		{
 			throw new ApiException($"Веб-поиск не настроен для модели '{model}' и выбранного Anthropic API-маршрута.");
 		}
@@ -78,10 +81,9 @@ public class AnthropicChatService : IChatCompletionService
 
 		await foreach (var streamEvent in SseParser.ParseAsync(stream, cancellationToken).ConfigureAwait(false))
 		{
-			_logger.LogDebug(
-				"Anthropic SSE event={EventType}, dataLength={DataLength}",
-				streamEvent.EventType,
-				streamEvent.Data.Length);
+			_logger.LogDebug("Anthropic SSE event={EventType}, dataLength={DataLength}",
+							 streamEvent.EventType,
+							 streamEvent.Data.Length);
 
 			var eventType = GetEventType(streamEvent);
 
@@ -112,12 +114,10 @@ public class AnthropicChatService : IChatCompletionService
 			throw new ApiException("Поток Anthropic завершился без события message_stop. Ответ может быть неполным.");
 		}
 	}
+	#endregion
 
-	private static AnthropicRequest BuildRequest(
-		IReadOnlyList<Message> messages,
-		string model,
-		string? systemPrompt,
-		bool enableWebSearch)
+	#region Private
+	private static AnthropicRequest BuildRequest(IReadOnlyList<Message> messages, string model, string? systemPrompt, bool enableWebSearch)
 	{
 		var request = new AnthropicRequest
 		{
@@ -157,7 +157,7 @@ public class AnthropicChatService : IChatCompletionService
 			{
 				new()
 				{
-                    Type = "web_search_20250305",
+					Type = "web_search_20250305",
 					Name = "web_search"
 				}
 			};
@@ -211,13 +211,15 @@ public class AnthropicChatService : IChatCompletionService
 			return ApiConstants.ProxyApiBaseUrl + AnthropicConstants.ProxyMessagesPath;
 		}
 
-		return settings.BaseUrl.TrimEnd('/') + AnthropicConstants.DirectMessagesPath;
+		if (!ApiBaseUrlValidator.TryNormalize(settings.BaseUrl, out var baseUrl, out var errorMessage))
+		{
+			throw new ApiException(errorMessage);
+		}
+
+		return baseUrl + AnthropicConstants.DirectMessagesPath;
 	}
 
-	private static HttpRequestMessage CreateHttpRequest(
-		string url,
-		string apiKey,
-		AnthropicRequest body)
+	private static HttpRequestMessage CreateHttpRequest(string url, string apiKey, AnthropicRequest body)
 	{
 		var request = new HttpRequestMessage(HttpMethod.Post, url);
 		request.Headers.Add(AnthropicConstants.HeaderApiKey, apiKey);
@@ -235,14 +237,10 @@ public class AnthropicChatService : IChatCompletionService
 		return request;
 	}
 
-	private async Task<HttpResponseMessage> SendAsync(
-		HttpRequestMessage request,
-		CancellationToken cancellationToken)
+	private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 	{
-		var response = await _httpClient.SendAsync(
-			request,
-			HttpCompletionOption.ResponseHeadersRead,
-			cancellationToken).ConfigureAwait(false);
+		var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+										.ConfigureAwait(false);
 
 		if (response.IsSuccessStatusCode)
 		{
@@ -251,14 +249,12 @@ public class AnthropicChatService : IChatCompletionService
 
 		try
 		{
-			var errorBody = await response.Content
-				.ReadAsStringAsync(cancellationToken)
-				.ConfigureAwait(false);
-			_logger.LogError("Anthropic API вернул {StatusCode}: {Body}", (int)response.StatusCode, errorBody);
+			var errorPreview = await HttpContentPreviewReader.ReadPreviewAsync(response.Content, cancellationToken)
+															 .ConfigureAwait(false);
 
-			throw new ApiException(
-				$"Anthropic API вернул ошибку {(int)response.StatusCode}: {errorBody}",
-				(int)response.StatusCode);
+			_logger.LogError("Anthropic API вернул HTTP {StatusCode}. Тело ответа не записывается в лог.", (int)response.StatusCode);
+
+			throw new ApiException($"Anthropic API вернул ошибку {(int)response.StatusCode}: {errorPreview}", (int)response.StatusCode);
 		}
 		finally
 		{
@@ -266,9 +262,7 @@ public class AnthropicChatService : IChatCompletionService
 		}
 	}
 
-	private IReadOnlyList<StreamChunk> ExtractChunks(
-		StreamEvent streamEvent,
-		ThinkingTagStreamParser thinkingParser)
+	private IReadOnlyList<StreamChunk> ExtractChunks(StreamEvent streamEvent, ThinkingTagStreamParser thinkingParser)
 	{
 		if (string.IsNullOrWhiteSpace(streamEvent.Data)
 			|| streamEvent.EventType.Equals("ping", StringComparison.OrdinalIgnoreCase))
@@ -295,20 +289,29 @@ public class AnthropicChatService : IChatCompletionService
 				if (deltaType == ThinkingDeltaType)
 				{
 					var thinking = GetStringProperty(delta, "thinking");
-					return string.IsNullOrEmpty(thinking)
-						? Array.Empty<StreamChunk>()
-						: new[]
+					if (string.IsNullOrEmpty(thinking))
+					{
+						return Array.Empty<StreamChunk>();
+					}
+					return new[]
+					{
+						new StreamChunk
 						{
-							new StreamChunk { Type = StreamChunkType.Reasoning, Text = thinking }
-						};
+							Type = StreamChunkType.Reasoning,
+							Text = thinking
+						}
+					};
 				}
 
 				if (deltaType == TextDeltaType)
 				{
 					var text = GetStringProperty(delta, "text");
-					return string.IsNullOrEmpty(text)
-						? Array.Empty<StreamChunk>()
-						: thinkingParser.Append(text);
+					if (string.IsNullOrEmpty(text))
+					{
+						return Array.Empty<StreamChunk>();
+					}
+
+					return thinkingParser.Append(text);
 				}
 			}
 
@@ -320,8 +323,7 @@ public class AnthropicChatService : IChatCompletionService
 				&& legacyDelta.ValueKind == JsonValueKind.Object)
 			{
 				var result = new List<StreamChunk>();
-				var reasoning = GetStringProperty(legacyDelta, "reasoning_content")
-					?? GetStringProperty(legacyDelta, "reasoning");
+				var reasoning = GetStringProperty(legacyDelta, "reasoning_content") ?? GetStringProperty(legacyDelta, "reasoning");
 				var content = GetStringProperty(legacyDelta, "content");
 
 				if (!string.IsNullOrEmpty(reasoning))
@@ -369,9 +371,7 @@ public class AnthropicChatService : IChatCompletionService
 				using var document = JsonDocument.Parse(streamEvent.Data);
 				return GetStringProperty(document.RootElement, "type") ?? streamEvent.EventType;
 			}
-			catch (JsonException)
-			{
-			}
+			catch (JsonException) { }
 		}
 
 		return streamEvent.EventType;
@@ -401,9 +401,7 @@ public class AnthropicChatService : IChatCompletionService
 				}
 			}
 		}
-		catch (JsonException)
-		{
-		}
+		catch (JsonException) { }
 
 		return "причина не указана";
 	}
@@ -419,4 +417,5 @@ public class AnthropicChatService : IChatCompletionService
 
 		return null;
 	}
+	#endregion
 }
