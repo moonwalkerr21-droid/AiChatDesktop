@@ -5,143 +5,152 @@ using AiChatDesktop.Services.Interfaces;
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Операции над историей чатов.
+/// Предоставляет операции над историей чатов.
 /// </summary>
-public sealed class ChatHistoryService
+public sealed class ChatHistoryService : IChatHistoryService
 {
-	private readonly IChatStorageService _storage;
+    #region Data
+    private readonly IChatStorageService _storage;
+    #endregion
 
-	/// <summary>
-	/// Инициализирует экземпляр типа <see cref="ChatHistoryService"/>.
-	/// </summary>
-	/// <param name="storage">Сервис локального хранения чатов.</param>
-	public ChatHistoryService(IChatStorageService storage)
-	{
-		_storage = storage ?? throw new ArgumentNullException(nameof(storage));
-	}
+    #region .ctor
+    /// <summary>
+    /// Инициализирует сервис истории чатов.
+    /// </summary>
+    /// <param name="storage">Сервис локального хранения чатов.</param>
+    public ChatHistoryService(IChatStorageService storage)
+    {
+        _storage = storage
+            ?? throw new ArgumentNullException(nameof(storage));
+    }
+    #endregion
 
-	/// <summary>
-	/// Добавляет сообщение и сохраняет обновлённый чат.
-	/// </summary>
-	public bool TryAppendMessage(
-		Chat chat,
-		Message message,
-		out string? error)
-	{
-		ArgumentNullException.ThrowIfNull(chat);
-		ArgumentNullException.ThrowIfNull(message);
+    #region Public
+    /// <inheritdoc />
+    public bool TryAppendMessage(
+        Chat chat,
+        Message message,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(message);
 
-		chat.Messages.Add(message);
+        chat.Messages.Add(message);
 
-		if (TrySaveChat(chat, out error))
-		{
-			return true;
-		}
+        if (TrySaveChat(chat, out error))
+        {
+            return true;
+        }
 
-		chat.Messages.Remove(message);
-		return false;
-	}
+        chat.Messages.Remove(message);
+        return false;
+    }
 
-	/// <summary>
-	/// Заменяет указанное сообщение и удаляет всю последующую историю.
-	/// </summary>
-	public bool TryReplaceFromMessage(
-		Chat chat,
-		Guid messageId,
-		Message replacement,
-		out string? error)
-	{
-		ArgumentNullException.ThrowIfNull(chat);
-		ArgumentNullException.ThrowIfNull(replacement);
+    /// <inheritdoc />
+    public bool TryReplaceFromMessage(
+        Chat chat,
+        Guid messageId,
+        Message replacement,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
+        ArgumentNullException.ThrowIfNull(replacement);
 
-		if (replacement.ChatId != chat.Id)
-		{
-			error = "Сообщение относится к другому чату.";
-			return false;
-		}
+        if (replacement.ChatId != chat.Id)
+        {
+            error = "Сообщение относится к другому чату.";
+            return false;
+        }
 
-		var index = chat.Messages.FindIndex(message => message.Id == messageId);
+        var index = chat.Messages.FindIndex(
+            message => message.Id == messageId);
 
-		if (index < 0)
-		{
-			error = "Редактируемое сообщение больше не существует.";
-			return false;
-		}
+        if (index < 0)
+        {
+            error = "Редактируемое сообщение больше не существует.";
+            return false;
+        }
 
-		if (replacement.Id != messageId)
-		{
-			error = "Идентификатор нового сообщения не совпадает с исходным.";
-			return false;
-		}
+        if (replacement.Id != messageId)
+        {
+            error = "Идентификатор нового сообщения не совпадает с исходным.";
+            return false;
+        }
 
-		var previousMessages = chat.Messages.ToList();
+        var previousMessages = chat.Messages.ToList();
 
-		chat.Messages.RemoveRange(index, chat.Messages.Count - index);
-		chat.Messages.Add(replacement);
+        chat.Messages.RemoveRange(
+            index,
+            chat.Messages.Count - index);
 
-		if (TrySaveChat(chat, out error))
-		{
-			return true;
-		}
+        chat.Messages.Add(replacement);
 
-		chat.Messages.Clear();
-		chat.Messages.AddRange(previousMessages);
+        if (TrySaveChat(chat, out error))
+        {
+            return true;
+        }
 
-		return false;
-	}
+        chat.Messages.Clear();
+        chat.Messages.AddRange(previousMessages);
 
-	/// <summary>
-	/// Сохраняет текущее состояние чата.
-	/// </summary>
-	public bool TrySaveChat(Chat chat, out string? error)
-	{
-		ArgumentNullException.ThrowIfNull(chat);
+        return false;
+    }
 
-		try
-		{
-			_storage.SaveChat(chat);
-			error = null;
-			return true;
-		}
-		catch (StorageException ex)
-		{
-			error = ex.Message;
-			return false;
-		}
-		catch (Exception ex)
-		{
-			error = $"Не удалось сохранить историю чата: {ex.Message}";
-			return false;
-		}
-	}
+    /// <inheritdoc />
+    public bool TrySaveChat(
+        Chat chat,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
 
-	/// <summary>
-	/// Удаляет сообщение из истории в памяти и сохраняет изменения.
-	/// </summary>
-	public bool TryRemoveMessage(
-		Chat chat,
-		Guid messageId,
-		out string? error)
-	{
-		ArgumentNullException.ThrowIfNull(chat);
+        try
+        {
+            _storage.SaveChat(chat);
 
-		var index = chat.Messages.FindIndex(message => message.Id == messageId);
+            error = null;
+            return true;
+        }
+        catch (StorageException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            error = $"Не удалось сохранить историю чата: {ex.Message}";
+            return false;
+        }
+    }
 
-		if (index < 0)
-		{
-			error = null;
-			return false;
-		}
+    /// <inheritdoc />
+    public bool TryRemoveMessage(
+        Chat chat,
+        Guid messageId,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(chat);
 
-		var message = chat.Messages[index];
-		chat.Messages.RemoveAt(index);
+        var index = chat.Messages.FindIndex(
+            message => message.Id == messageId);
 
-		if (TrySaveChat(chat, out error))
-		{
-			return true;
-		}
+        if (index < 0)
+        {
+            error = null;
+            return false;
+        }
 
-		chat.Messages.Insert(index, message);
-		return false;
-	}
+        var message = chat.Messages[index];
+
+        chat.Messages.RemoveAt(index);
+
+        if (TrySaveChat(chat, out error))
+        {
+            return true;
+        }
+
+        chat.Messages.Insert(index, message);
+
+        return false;
+    }
+    #endregion
 }

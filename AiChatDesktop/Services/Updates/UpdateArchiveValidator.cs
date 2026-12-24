@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using AiChatDesktop.Services.Interfaces.Updates;
+using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -8,7 +9,7 @@ namespace AiChatDesktop.Services.Updates;
 /// <summary>
 /// Проверяет архив обновления и безопасно подготавливает его содержимое.
 /// </summary>
-public sealed class UpdateArchiveValidator
+public sealed class UpdateArchiveValidator : IUpdateArchiveValidator
 {
     #region Data
     private readonly ILogger<UpdateArchiveValidator> _logger;
@@ -18,6 +19,7 @@ public sealed class UpdateArchiveValidator
     /// <summary>
     /// Инициализирует валидатор архивов обновлений.
     /// </summary>
+    /// <param name="logger">Логгер.</param>
     public UpdateArchiveValidator(
         ILogger<UpdateArchiveValidator> logger)
     {
@@ -26,9 +28,7 @@ public sealed class UpdateArchiveValidator
     #endregion
 
     #region Public
-    /// <summary>
-    /// Проверяет архив, распаковывает его и подготавливает файлы к установке.
-    /// </summary>
+    /// <inheritdoc />
     public void ExtractAndPrepare(
         string zipPath,
         string stagingDirectory)
@@ -36,7 +36,9 @@ public sealed class UpdateArchiveValidator
         ExtractValidatedArchive(zipPath, stagingDirectory);
         NormalizeStagingDirectory(stagingDirectory);
 
-        var stagedExe = Path.Combine(stagingDirectory, "AiChatDesktop.exe");
+        var stagedExe = Path.Combine(
+            stagingDirectory,
+            "AiChatDesktop.exe");
 
         if (!File.Exists(stagedExe))
         {
@@ -66,7 +68,9 @@ public sealed class UpdateArchiveValidator
                 File.Delete(templateSettings);
             }
 
-            File.Move(archiveSettings, templateSettings);
+            File.Move(
+                archiveSettings,
+                templateSettings);
         }
     }
     #endregion
@@ -87,7 +91,9 @@ public sealed class UpdateArchiveValidator
                 Path.AltDirectorySeparatorChar);
 
         var stagingPrefix = stagingRoot + Path.DirectorySeparatorChar;
-        var seenEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var seenEntries = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase);
 
         long totalExpandedBytes = 0;
 
@@ -113,7 +119,9 @@ public sealed class UpdateArchiveValidator
                     $"В архиве обнаружен недопустимый путь: {entry.FullName}");
             }
 
-            var pathWithoutTrailingSlash = normalizedName.EndsWith("/", StringComparison.Ordinal)
+            var pathWithoutTrailingSlash = normalizedName.EndsWith(
+                "/",
+                StringComparison.Ordinal)
                 ? normalizedName[..^1]
                 : normalizedName;
 
@@ -141,7 +149,9 @@ public sealed class UpdateArchiveValidator
 
             var destinationPath = Path.GetFullPath(Path.Combine(
                 stagingRoot,
-                normalizedName.Replace('/', Path.DirectorySeparatorChar)));
+                normalizedName.Replace(
+                    '/',
+                    Path.DirectorySeparatorChar)));
 
             if (!destinationPath.StartsWith(
                 stagingPrefix,
@@ -161,7 +171,9 @@ public sealed class UpdateArchiveValidator
                     $"Символьные ссылки в обновлении не поддерживаются: {entry.FullName}");
             }
 
-            var isDirectory = normalizedName.EndsWith("/", StringComparison.Ordinal);
+            var isDirectory = normalizedName.EndsWith(
+                "/",
+                StringComparison.Ordinal);
 
             if (!isDirectory)
             {
@@ -172,7 +184,8 @@ public sealed class UpdateArchiveValidator
                         $"Размер файла в архиве недопустим: {entry.FullName}");
                 }
 
-                totalExpandedBytes = checked(totalExpandedBytes + entry.Length);
+                totalExpandedBytes = checked(
+                    totalExpandedBytes + entry.Length);
 
                 if (totalExpandedBytes > UpdateConstants.MaxExtractedUpdateBytes)
                 {
@@ -205,8 +218,12 @@ public sealed class UpdateArchiveValidator
         }
 
         if (nameWithoutExtension.Length == 4
-            && (nameWithoutExtension.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
-                || nameWithoutExtension.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
+            && (nameWithoutExtension.StartsWith(
+                    "COM",
+                    StringComparison.OrdinalIgnoreCase)
+                || nameWithoutExtension.StartsWith(
+                    "LPT",
+                    StringComparison.OrdinalIgnoreCase))
             && nameWithoutExtension[3] is >= '1' and <= '9')
         {
             return true;
@@ -303,9 +320,12 @@ public sealed class UpdateArchiveValidator
             }
         }
 
-        if (!File.Exists(Path.Combine(stagingDirectory, "AiChatDesktop.exe")))
+        if (!File.Exists(Path.Combine(
+            stagingDirectory,
+            "AiChatDesktop.exe")))
         {
-            throw new InvalidOperationException("После нормализации AiChatDesktop.exe не оказался в корне staging.");
+            throw new InvalidOperationException(
+                "После нормализации AiChatDesktop.exe не оказался в корне staging.");
         }
     }
     #endregion

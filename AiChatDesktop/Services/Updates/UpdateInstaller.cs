@@ -1,4 +1,5 @@
 ﻿using AiChatDesktop.Infrastructure;
+using AiChatDesktop.Services.Interfaces.Updates;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
@@ -11,7 +12,7 @@ namespace AiChatDesktop.Services.Updates;
 /// <summary>
 /// Запускает отдельный процесс установки подготовленного обновления.
 /// </summary>
-public sealed class UpdateInstaller
+public sealed class UpdateInstaller : IUpdateInstaller
 {
     #region Data
     private readonly ILogger<UpdateInstaller> _logger;
@@ -21,6 +22,7 @@ public sealed class UpdateInstaller
     /// <summary>
     /// Инициализирует установщик обновлений.
     /// </summary>
+    /// <param name="logger">Логгер.</param>
     public UpdateInstaller(ILogger<UpdateInstaller> logger)
     {
         _logger = logger;
@@ -28,9 +30,7 @@ public sealed class UpdateInstaller
     #endregion
 
     #region Public
-    /// <summary>
-    /// Создаёт маркер обновления и запускает отдельный процесс установки.
-    /// </summary>
+    /// <inheritdoc />
     public void LaunchUpdater(
         string stagingDirectory,
         string appDirectory,
@@ -40,15 +40,22 @@ public sealed class UpdateInstaller
             ?? Path.Combine(appDirectory, "AiChatDesktop.exe");
 
         var exeName = Path.GetFileName(exePath);
-        var workDirectory = Path.GetDirectoryName(stagingDirectory)
-            ?? throw new InvalidOperationException("Не удалось определить рабочий каталог обновления.");
 
-        var scriptPath = Path.Combine(workDirectory, "apply_update.ps1");
+        var workDirectory = Path.GetDirectoryName(stagingDirectory)
+            ?? throw new InvalidOperationException(
+                "Не удалось определить рабочий каталог обновления.");
+
+        var scriptPath = Path.Combine(
+            workDirectory,
+            "apply_update.ps1");
+
         var markerPath = Path.Combine(
             appDirectory,
             UpdateConstants.PendingMarkerFileName);
 
-        if (!File.Exists(Path.Combine(stagingDirectory, "AiChatDesktop.exe")))
+        if (!File.Exists(Path.Combine(
+            stagingDirectory,
+            "AiChatDesktop.exe")))
         {
             throw new InvalidOperationException(
                 "В staging отсутствует AiChatDesktop.exe — обновление отменено.");
@@ -59,7 +66,9 @@ public sealed class UpdateInstaller
             ["keepSettings"] = keepSettings
         };
 
-        AtomicFile.WriteAllText(markerPath, marker.ToJsonString());
+        AtomicFile.WriteAllText(
+            markerPath,
+            marker.ToJsonString());
 
         try
         {

@@ -1,4 +1,5 @@
 ﻿using AiChatDesktop.Models.Dto.Updates;
+using AiChatDesktop.Services.Interfaces.Updates;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Net.Http;
@@ -9,7 +10,7 @@ namespace AiChatDesktop.Services.Updates;
 /// <summary>
 /// Загружает архивы обновлений GitHub Releases и проверяет их целостность.
 /// </summary>
-public sealed class UpdateDownloadService
+public sealed class UpdateDownloadService : IUpdateDownloadService
 {
     #region Data
     private readonly HttpClient _httpClient;
@@ -20,6 +21,8 @@ public sealed class UpdateDownloadService
     /// <summary>
     /// Инициализирует сервис загрузки обновлений.
     /// </summary>
+    /// <param name="httpClient">HTTP-клиент.</param>
+    /// <param name="logger">Логгер.</param>
     public UpdateDownloadService(
         HttpClient httpClient,
         ILogger<UpdateDownloadService> logger)
@@ -30,9 +33,7 @@ public sealed class UpdateDownloadService
     #endregion
 
     #region Public
-    /// <summary>
-    /// Загружает архив обновления и проверяет его SHA-256.
-    /// </summary>
+    /// <inheritdoc />
     public async Task DownloadAsync(
         GitHubAsset asset,
         string zipPath,
@@ -105,7 +106,8 @@ public sealed class UpdateDownloadService
 
         Directory.CreateDirectory(directory);
 
-        await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
+        await using (var source = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false))
         await using (var target = new FileStream(
             zipPath,
@@ -121,7 +123,8 @@ public sealed class UpdateDownloadService
 
             while ((read = await source.ReadAsync(
                 buffer,
-                cancellationToken).ConfigureAwait(false)) > 0)
+                cancellationToken)
+                .ConfigureAwait(false)) > 0)
             {
                 totalRead = checked(totalRead + read);
 
@@ -140,7 +143,9 @@ public sealed class UpdateDownloadService
                 progress?.Report((double)totalRead / asset.Size);
             }
 
-            await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await target.FlushAsync(cancellationToken)
+                .ConfigureAwait(false);
+
             target.Flush(flushToDisk: true);
 
             if (totalRead != asset.Size)
@@ -151,7 +156,10 @@ public sealed class UpdateDownloadService
         }
 
         var expectedDigest = asset.Digest!["sha256:".Length..];
-        var actualDigest = await ComputeSha256Async(zipPath, cancellationToken)
+
+        var actualDigest = await ComputeSha256Async(
+            zipPath,
+            cancellationToken)
             .ConfigureAwait(false);
 
         if (!string.Equals(
@@ -178,11 +186,13 @@ public sealed class UpdateDownloadService
         CancellationToken cancellationToken)
     {
         using var sha256 = SHA256.Create();
+
         await using var stream = File.OpenRead(path);
 
         var hash = await sha256.ComputeHashAsync(
             stream,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken)
+            .ConfigureAwait(false);
 
         return Convert.ToHexString(hash).ToLowerInvariant();
     }

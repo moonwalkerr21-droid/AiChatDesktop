@@ -2,6 +2,7 @@
 using AiChatDesktop.Providers.OpenAiCompatible;
 using AiChatDesktop.Services;
 using AiChatDesktop.Services.Interfaces;
+using AiChatDesktop.Services.Interfaces.Updates;
 using AiChatDesktop.Services.Updates;
 using AiChatDesktop.ViewModels;
 using AiChatDesktop.Views;
@@ -29,12 +30,16 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFileDialogService, FileDialogService>();
         services.AddSingleton<IModelCapabilitiesService, ModelCapabilitiesService>();
 
+        services.AddSingleton<IChatHistoryService, ChatHistoryService>();
+        services.AddSingleton<IChatGenerationService, ChatGenerationService>();
+        services.AddSingleton<IChatServiceFactory, ChatServiceFactory>();
+
         services.AddSingleton<ISettingsMigrationService, SettingsMigrationService>();
 
         services.AddTransient<IUpdateService, UpdateService>();
 
-        services.AddSingleton<UpdateArchiveValidator>();
-        services.AddSingleton<UpdateInstaller>();
+        services.AddSingleton<IUpdateArchiveValidator, UpdateArchiveValidator>();
+        services.AddSingleton<IUpdateInstaller, UpdateInstaller>();
         #endregion
 
         #region HTTP clients
@@ -44,19 +49,15 @@ public static class ServiceCollectionExtensions
 
         services.AddHttpClient<IProxyCatalogService, ProxyCatalogService>();
 
-        services.AddHttpClient<GitHubUpdateService>(client =>
+        services.AddHttpClient<IGitHubUpdateService, GitHubUpdateService>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
         });
 
-        services.AddHttpClient<UpdateDownloadService>(client =>
+        services.AddHttpClient<IUpdateDownloadService, UpdateDownloadService>(client =>
         {
             client.Timeout = TimeSpan.FromMinutes(10);
         });
-        #endregion
-
-        #region Chat services
-        services.AddSingleton<ChatServiceFactory>();
         #endregion
 
         #region ViewModels

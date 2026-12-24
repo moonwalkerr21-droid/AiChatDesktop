@@ -1,5 +1,6 @@
 ﻿using AiChatDesktop.Models.Dto.Updates;
 using AiChatDesktop.Models.Updates;
+using AiChatDesktop.Services.Interfaces.Updates;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Reflection;
@@ -10,7 +11,7 @@ namespace AiChatDesktop.Services.Updates;
 /// <summary>
 /// Получает информацию о последних стабильных релизах GitHub.
 /// </summary>
-public sealed class GitHubUpdateService
+public sealed class GitHubUpdateService : IGitHubUpdateService
 {
     #region Data
     private const string ReleasesLatestPath =
@@ -39,9 +40,7 @@ public sealed class GitHubUpdateService
     #endregion
 
     #region Public
-    /// <summary>
-    /// Проверяет наличие новой версии приложения.
-    /// </summary>
+    /// <inheritdoc />
     public async Task<UpdateInfo?> CheckForUpdatesAsync(
         CancellationToken cancellationToken)
     {
@@ -66,7 +65,8 @@ public sealed class GitHubUpdateService
             response.EnsureSuccessStatusCode();
         }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken)
+        await using var stream = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
             .ConfigureAwait(false);
 
         var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(
@@ -77,7 +77,9 @@ public sealed class GitHubUpdateService
 
         if (string.IsNullOrWhiteSpace(release?.TagName))
         {
-            _logger.LogWarning("GitHub Releases не вернул идентификатор версии.");
+            _logger.LogWarning(
+                "GitHub Releases не вернул идентификатор версии.");
+
             return null;
         }
 

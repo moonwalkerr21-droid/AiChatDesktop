@@ -1,5 +1,6 @@
 ﻿using AiChatDesktop.Models.Updates;
 using AiChatDesktop.Services.Interfaces;
+using AiChatDesktop.Services.Interfaces.Updates;
 using AiChatDesktop.Services.Updates;
 using Microsoft.Extensions.Logging;
 using System.IO;
@@ -12,10 +13,10 @@ namespace AiChatDesktop.Services;
 public sealed class UpdateService : IUpdateService
 {
     #region Data
-    private readonly GitHubUpdateService _gitHubUpdateService;
-    private readonly UpdateDownloadService _downloadService;
-    private readonly UpdateArchiveValidator _archiveValidator;
-    private readonly UpdateInstaller _installer;
+    private readonly IGitHubUpdateService _gitHubUpdateService;
+    private readonly IUpdateDownloadService _downloadService;
+    private readonly IUpdateArchiveValidator _archiveValidator;
+    private readonly IUpdateInstaller _installer;
     private readonly ILogger<UpdateService> _logger;
     #endregion
 
@@ -23,18 +24,32 @@ public sealed class UpdateService : IUpdateService
     /// <summary>
     /// Инициализирует координатор обновлений.
     /// </summary>
+    /// <param name="gitHubUpdateService">Сервис получения релизов.</param>
+    /// <param name="downloadService">Сервис загрузки архивов.</param>
+    /// <param name="archiveValidator">Сервис проверки архивов.</param>
+    /// <param name="installer">Сервис установки.</param>
+    /// <param name="logger">Логгер.</param>
     public UpdateService(
-        GitHubUpdateService gitHubUpdateService,
-        UpdateDownloadService downloadService,
-        UpdateArchiveValidator archiveValidator,
-        UpdateInstaller installer,
+        IGitHubUpdateService gitHubUpdateService,
+        IUpdateDownloadService downloadService,
+        IUpdateArchiveValidator archiveValidator,
+        IUpdateInstaller installer,
         ILogger<UpdateService> logger)
     {
-        _gitHubUpdateService = gitHubUpdateService;
-        _downloadService = downloadService;
-        _archiveValidator = archiveValidator;
-        _installer = installer;
-        _logger = logger;
+        _gitHubUpdateService = gitHubUpdateService
+            ?? throw new ArgumentNullException(nameof(gitHubUpdateService));
+
+        _downloadService = downloadService
+            ?? throw new ArgumentNullException(nameof(downloadService));
+
+        _archiveValidator = archiveValidator
+            ?? throw new ArgumentNullException(nameof(archiveValidator));
+
+        _installer = installer
+            ?? throw new ArgumentNullException(nameof(installer));
+
+        _logger = logger
+            ?? throw new ArgumentNullException(nameof(logger));
     }
     #endregion
 
@@ -131,9 +146,10 @@ public sealed class UpdateService : IUpdateService
                 "Обновление {Version} передано отдельному установщику.",
                 UpdateConstants.FormatVersion(update.AvailableVersion));
         }
-        catch
+        catch (Exception ex)
         {
             _logger.LogError(
+                ex,
                 "Не удалось подготовить обновление {Version}.",
                 UpdateConstants.FormatVersion(update.AvailableVersion));
 
