@@ -2,6 +2,7 @@
 using AiChatDesktop.Providers.OpenAiCompatible;
 using AiChatDesktop.Services;
 using AiChatDesktop.Services.Interfaces;
+using AiChatDesktop.Services.Updates;
 using AiChatDesktop.ViewModels;
 using AiChatDesktop.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,38 +10,74 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AiChatDesktop.Infrastructure;
 
 /// <summary>
-/// Расширения для регистрации в DI-контейнере.
+/// Расширения для регистрации зависимостей приложения.
 /// </summary>
 public static class ServiceCollectionExtensions
 {
-	/// <summary>
-	/// Регистрирует все сервисы, ViewModels и окна приложения.
-	/// </summary>
-	public static IServiceCollection AddApplicationServices(this IServiceCollection services)
-	{
-		services.AddSingleton<ISettingsService, SettingsService>();
-		services.AddSingleton<IChatStorageService, ChatStorageService>();
-		services.AddSingleton<IFileDialogService, FileDialogService>();
-		services.AddSingleton<IModelCapabilitiesService, ModelCapabilitiesService>();
+    #region Public
+    /// <summary>
+    /// Регистрирует все сервисы, ViewModels и окна приложения.
+    /// </summary>
+    public static IServiceCollection AddApplicationServices(
+        this IServiceCollection services)
+    {
+        services.AddLogging();
 
-		services.AddHttpClient<AnthropicChatService>();
-		services.AddHttpClient<OpenAiChatService>();
-		services.AddHttpClient<IProxyCatalogService, ProxyCatalogService>();
-		services.AddSingleton<ChatServiceFactory>();
+        #region Application services
+        services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<IChatStorageService, ChatStorageService>();
+        services.AddSingleton<IFileDialogService, FileDialogService>();
+        services.AddSingleton<IModelCapabilitiesService, ModelCapabilitiesService>();
 
-		services.AddSingleton<SidebarViewModel>();
-		services.AddSingleton<ChatFeedViewModel>();
-		services.AddSingleton<PromptInputViewModel>();
-		services.AddSingleton<CodePanelViewModel>();
-		services.AddSingleton<MainViewModel>();
+        services.AddSingleton<ISettingsMigrationService, SettingsMigrationService>();
 
-		services.AddTransient<SettingsViewModel>();
-		services.AddTransient<NewChatDialogViewModel>();
-		services.AddTransient<NewChatDialog>();
-		services.AddTransient<SettingsWindow>();
+        services.AddTransient<IUpdateService, UpdateService>();
 
-		services.AddSingleton<MainWindow>();
+        services.AddSingleton<UpdateArchiveValidator>();
+        services.AddSingleton<UpdateInstaller>();
+        #endregion
 
-		return services;
-	}
+        #region HTTP clients
+        services.AddHttpClient<AnthropicChatService>();
+
+        services.AddHttpClient<OpenAiChatService>();
+
+        services.AddHttpClient<IProxyCatalogService, ProxyCatalogService>();
+
+        services.AddHttpClient<GitHubUpdateService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
+
+        services.AddHttpClient<UpdateDownloadService>(client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(10);
+        });
+        #endregion
+
+        #region Chat services
+        services.AddSingleton<ChatServiceFactory>();
+        #endregion
+
+        #region ViewModels
+        services.AddSingleton<SidebarViewModel>();
+        services.AddSingleton<ChatFeedViewModel>();
+        services.AddSingleton<PromptInputViewModel>();
+        services.AddSingleton<CodePanelViewModel>();
+        services.AddSingleton<MainViewModel>();
+
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<NewChatDialogViewModel>();
+        #endregion
+
+        #region Windows
+        services.AddTransient<NewChatDialog>();
+        services.AddTransient<SettingsWindow>();
+
+        services.AddSingleton<MainWindow>();
+        #endregion
+
+        return services;
+    }
+    #endregion
 }
