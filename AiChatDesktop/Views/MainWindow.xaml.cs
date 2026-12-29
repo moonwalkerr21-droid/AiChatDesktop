@@ -1,5 +1,6 @@
-﻿using System;
+﻿using System.ComponentModel;
 using System.Windows;
+using AiChatDesktop.Infrastructure.Windowing;
 using AiChatDesktop.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,8 +11,7 @@ namespace AiChatDesktop.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
-	private const double MaximizedBorderThickness = 7.0;
-
+	private readonly MainWindowPlacement _placement;
 	private readonly IServiceProvider _services;
 
 	/// <summary>
@@ -26,18 +26,24 @@ public partial class MainWindow : Window
 		_services = services;
 		viewModel.SettingsRequested += OnSettingsRequested;
 		viewModel.NewChatDialogRequested += OnNewChatDialogRequested;
-		StateChanged += OnWindowStateChanged;
+		_placement = new MainWindowPlacement(this);
 	}
 
-	private void OnWindowStateChanged(object? sender, EventArgs e)
+	/// <inheritdoc />
+	protected override void OnSourceInitialized(EventArgs e)
 	{
-		if (WindowState == WindowState.Maximized)
+		base.OnSourceInitialized(e);
+		_placement.Initialize();
+	}
+
+	/// <inheritdoc />
+	protected override void OnClosing(CancelEventArgs e)
+	{
+		base.OnClosing(e);
+
+		if (!e.Cancel)
 		{
-			RootBorder.Margin = new Thickness(MaximizedBorderThickness);
-		}
-		else
-		{
-			RootBorder.Margin = new Thickness(0);
+			_placement.Save();
 		}
 	}
 

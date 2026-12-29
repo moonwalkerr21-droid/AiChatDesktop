@@ -43,7 +43,7 @@ public static class AnthropicConstants
 	/// <summary>
 	/// Путь к Anthropic Messages API при работе через ProxyAPI.
 	/// </summary>
-	public const string ProxyMessagesPath = "/anthropic/v1/messages";
+	public const string ProxyMessagesPath = "/v1/messages";
 
 	/// <summary>
 	/// Путь к Anthropic Messages API при прямом подключении.

@@ -6,35 +6,72 @@
 
     <UserControl.Resources>
         <Style x:Key="ReasoningToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Content" Value="Показать размышления"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="#13232B"/>
+            <Setter Property="BorderBrush" Value="#32616B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="6,2">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🧠 " FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Text="Размышления" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <Path x:Name="Arrow" Data="M 0 0 L 4 4 L 8 0 Z" Fill="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </StackPanel>
+                        <Border x:Name="Frame" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"/>
+                                <Path x:Name="Arrow" Grid.Column="1" Margin="12,0,0,0"
+                                      Data="M 1,1 L 6,6 L 11,1"
+                                      Stroke="{StaticResource NeonCyanBrush}" StrokeThickness="2"
+                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      VerticalAlignment="Center"/>
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Arrow" Property="Data" Value="M 0 4 L 4 0 L 8 4 Z"/>
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                <Setter TargetName="Arrow" Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                <Setter TargetName="Arrow" Property="Data" Value="M 1,6 L 6,1 L 11,6"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
-                                <Setter TargetName="Arrow" Property="Fill" Value="{StaticResource TextPrimaryBrush}"/>
+                                <Setter TargetName="Frame" Property="Background" Value="#1B3942"/>
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="#24505B"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Content" Value="Скрыть размышления"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
+
+        <DataTemplate x:Key="ReasoningContentTemplate">
+            <Border Background="{StaticResource SidebarBackgroundBrush}" CornerRadius="8"
+                    BorderBrush="#32616B" BorderThickness="1" Padding="12" Margin="0,6,0,0">
+                <controls:MarkdownViewControl Markdown="{Binding ReasoningText}" IsUser="False"/>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <ScrollViewer x:Name="MessageScroll" Background="{StaticResource BackgroundBrush}"
@@ -48,21 +85,29 @@
                             HorizontalAlignment="Left" UseLayoutRounding="True">
                         <StackPanel VerticalAlignment="Center">
 
-                            <StackPanel x:Name="ReasoningPanel" Margin="0,0,0,8" Visibility="Collapsed">
-                                <ToggleButton IsChecked="{Binding IsReasoningExpanded}" Style="{StaticResource ReasoningToggleStyle}" HorizontalAlignment="Left"/>
-                                <Border Background="#15171C" BorderBrush="#2a2926" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,4,0,0">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
+                            <StackPanel x:Name="ReasoningPanel" Margin="0,0,0,10" Visibility="Collapsed">
+                                <WrapPanel Orientation="Horizontal">
+                                    <ToggleButton IsChecked="{Binding IsReasoningExpanded, Mode=TwoWay}"
+                                                  Style="{StaticResource ReasoningToggleStyle}"/>
+                                    <TextBlock x:Name="ThinkingStatus" Text="Модель думает…"
+                                               Foreground="{StaticResource NeonCyanBrush}" FontSize="13"
+                                               VerticalAlignment="Center" Margin="12,6,0,6"
+                                               Visibility="Collapsed"/>
+                                </WrapPanel>
+                                <ContentControl HorizontalContentAlignment="Stretch" Focusable="False">
+                                    <ContentControl.Style>
+                                        <Style TargetType="ContentControl">
                                             <Setter Property="Visibility" Value="Collapsed"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsReasoningExpanded}" Value="True">
+                                                    <Setter Property="ContentTemplate" Value="{StaticResource ReasoningContentTemplate}"/>
+                                                    <Setter Property="Content" Value="{Binding}"/>
                                                     <Setter Property="Visibility" Value="Visible"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </Border.Style>
-                                    <controls:MarkdownViewControl Markdown="{Binding ReasoningText}" IsUser="False"/>
-                                </Border>
+                                    </ContentControl.Style>
+                                </ContentControl>
                             </StackPanel>
 
                             <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,0,8">
@@ -249,6 +294,9 @@
                             <Setter TargetName="MessageBorder" Property="BorderThickness" Value="0,0,0,1"/>
                             <Setter TargetName="MessageBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
                             <Setter TargetName="MessageBorder" Property="CornerRadius" Value="0"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsThinking}" Value="True">
+                            <Setter TargetName="ThinkingStatus" Property="Visibility" Value="Visible"/>
                         </DataTrigger>
                         <DataTrigger Binding="{Binding HasReasoning}" Value="True">
                             <Setter TargetName="ReasoningPanel" Property="Visibility" Value="Visible"/>

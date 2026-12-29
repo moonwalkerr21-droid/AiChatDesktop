@@ -10,43 +10,43 @@ namespace AiChatDesktop.Models;
 /// </summary>
 public class MessagePart
 {
-    #region Properties
-    /// <summary>
-    /// Флаг, обозначающий, является ли часть сообщения кодом.
-    /// </summary>
-    public bool IsCode
-    {
-        get;
-        set;
-    }
+	#region Properties
+	/// <summary>
+	/// Флаг, обозначающий, является ли часть сообщения кодом.
+	/// </summary>
+	public bool IsCode
+	{
+		get;
+		set;
+	}
 
-    /// <summary>
-    /// Язык программирования.
-    /// </summary>
-    public string Language
-    {
-        get;
-        set;
-    } = string.Empty;
+	/// <summary>
+	/// Язык программирования.
+	/// </summary>
+	public string Language
+	{
+		get;
+		set;
+	} = string.Empty;
 
-    /// <summary>
-    /// Контент сообщения.
-    /// </summary>
-    public string Content
-    {
-        get;
-        set;
-    } = string.Empty;
+	/// <summary>
+	/// Контент сообщения.
+	/// </summary>
+	public string Content
+	{
+		get;
+		set;
+	} = string.Empty;
 
-    /// <summary>
-    /// Флаг, отображающий, является ли сообщение от пользователя.
-    /// </summary>
-    public bool IsUser
-    {
-        get;
-        set;
-    }
-    #endregion
+	/// <summary>
+	/// Флаг, отображающий, является ли сообщение от пользователя.
+	/// </summary>
+	public bool IsUser
+	{
+		get;
+		set;
+	}
+	#endregion
 }
 
 /// <summary>
@@ -54,320 +54,344 @@ public class MessagePart
 /// </summary>
 public class Message : INotifyPropertyChanged
 {
-    #region Data
-    private string _text = string.Empty;
-    private string _editDraft = string.Empty;
-    private string _reasoningText = string.Empty;
-    private bool _isEditing;
-    private bool _isReasoningExpanded;
-    private bool _isStreaming;
+	#region Data
+	private string _text = string.Empty;
+	private string _editDraft = string.Empty;
+	private string _reasoningText = string.Empty;
+	private bool _isEditing;
+	private bool _isReasoningExpanded;
+	private bool _isStreaming;
+	private bool _hasAnswerStarted;
 
-    private static readonly Regex CodeBlockRegex = new(
-        @"```(\w+)?\s*\n([\s\S]*?)(?:```|$)",
-        RegexOptions.Singleline | RegexOptions.Compiled);
+	private static readonly Regex CodeBlockRegex = new(
+		@"```(\w+)?\s*\n([\s\S]*?)(?:```|$)",
+		RegexOptions.Singleline | RegexOptions.Compiled);
 
-    private List<MessagePart> _parts = new();
-    #endregion
+	private List<MessagePart> _parts = new();
+	#endregion
 
-    #region Properties
-    /// <summary>
-    /// Идентификатор сообщения.
-    /// </summary>
-    public Guid Id
-    {
-        get;
-        set;
-    } = Guid.NewGuid();
+	#region Properties
+	/// <summary>
+	/// Идентификатор сообщения.
+	/// </summary>
+	public Guid Id
+	{
+		get;
+		set;
+	} = Guid.NewGuid();
 
-    /// <summary>
-    /// Идентификатор чата.
-    /// </summary>
-    public Guid ChatId
-    {
-        get;
-        set;
-    }
+	/// <summary>
+	/// Идентификатор чата.
+	/// </summary>
+	public Guid ChatId
+	{
+		get;
+		set;
+	}
 
-    /// <summary>
-    /// Роль отправителя.
-    /// </summary>
-    public MessageRole Role
-    {
-        get;
-        set;
-    }
+	/// <summary>
+	/// Роль отправителя.
+	/// </summary>
+	public MessageRole Role
+	{
+		get;
+		set;
+	}
 
-    /// <summary>
-    /// Флаг режима редактирования.
-    /// </summary>
-    [BsonIgnore]
-    public bool IsEditing
-    {
-        get => _isEditing;
-        set
-        {
-            if (_isEditing == value)
-            {
-                return;
-            }
+	/// <summary>
+	/// Флаг режима редактирования.
+	/// </summary>
+	[BsonIgnore]
+	public bool IsEditing
+	{
+		get => _isEditing;
+		set
+		{
+			if (_isEditing == value)
+			{
+				return;
+			}
 
-            _isEditing = value;
-            OnPropertyChanged();
-        }
-    }
+			_isEditing = value;
+			OnPropertyChanged();
+		}
+	}
 
-    /// <summary>
-    /// Черновик редактирования сообщения.
-    /// </summary>
-    [BsonIgnore]
-    public string EditDraft
-    {
-        get => _editDraft;
-        set
-        {
-            if (_editDraft == value)
-            {
-                return;
-            }
+	/// <summary>
+	/// Черновик редактирования сообщения.
+	/// </summary>
+	[BsonIgnore]
+	public string EditDraft
+	{
+		get => _editDraft;
+		set
+		{
+			if (_editDraft == value)
+			{
+				return;
+			}
 
-            _editDraft = value ?? string.Empty;
-            OnPropertyChanged();
-        }
-    }
+			_editDraft = value ?? string.Empty;
+			OnPropertyChanged();
+		}
+	}
 
-    /// <summary>
-    /// Текст сообщения.
-    /// </summary>
-    public string Text
-    {
-        get => _text;
-        set
-        {
-            if (_text == value)
-            {
-                return;
-            }
+	/// <summary>
+	/// Текст сообщения.
+	/// </summary>
+	public string Text
+	{
+		get => _text;
+		set
+		{
+			if (_text == value)
+			{
+				return;
+			}
 
-            _text = value ?? string.Empty;
+			_text = value ?? string.Empty;
 
-            if (!IsStreaming)
-            {
-                RebuildParts();
-            }
+			if (!IsStreaming)
+			{
+				RebuildParts();
+			}
 
-            OnPropertyChanged();
-        }
-    }
+			OnPropertyChanged();
+		}
+	}
 
-    /// <summary>
-    /// Текст размышлений модели.
-    /// </summary>
-    public string ReasoningText
-    {
-        get => _reasoningText;
-        set
-        {
-            if (_reasoningText == value)
-            {
-                return;
-            }
+	/// <summary>
+	/// Текст размышлений модели.
+	/// </summary>
+	public string ReasoningText
+	{
+		get => _reasoningText;
+		set
+		{
+			if (_reasoningText == value)
+			{
+				return;
+			}
 
-            var wasEmpty = string.IsNullOrEmpty(_reasoningText);
+			var hadReasoning = HasReasoning;
 
-            _reasoningText = value ?? string.Empty;
+			_reasoningText = value ?? string.Empty;
+			OnPropertyChanged();
 
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(HasReasoning));
+			if (hadReasoning != HasReasoning)
+			{
+				// При чтении истории из LiteDB блок остаётся свёрнутым.
+				IsReasoningExpanded = HasReasoning && IsStreaming && !_hasAnswerStarted;
+				OnPropertyChanged(nameof(HasReasoning));
+				OnPropertyChanged(nameof(IsThinking));
+			}
+		}
+	}
 
-            if (wasEmpty && !string.IsNullOrEmpty(_reasoningText))
-            {
-                IsReasoningExpanded = true;
-            }
-        }
-    }
+	/// <summary>
+	/// Флаг раскрытия блока размышлений.
+	/// </summary>
+	[BsonIgnore]
+	public bool IsReasoningExpanded
+	{
+		get => _isReasoningExpanded;
+		set
+		{
+			if (_isReasoningExpanded == value)
+			{
+				return;
+			}
 
-    /// <summary>
-    /// Флаг раскрытия блока размышлений.
-    /// </summary>
-    [BsonIgnore]
-    public bool IsReasoningExpanded
-    {
-        get => _isReasoningExpanded;
-        set
-        {
-            if (_isReasoningExpanded == value)
-            {
-                return;
-            }
+			_isReasoningExpanded = value;
+			OnPropertyChanged();
+		}
+	}
 
-            _isReasoningExpanded = value;
-            OnPropertyChanged();
-        }
-    }
+	/// <summary>
+	/// Возвращает признак наличия размышлений.
+	/// </summary>
+	[BsonIgnore]
+	public bool HasReasoning => !string.IsNullOrWhiteSpace(ReasoningText);
 
-    /// <summary>
-    /// Возвращает признак наличия размышлений.
-    /// </summary>
-    [BsonIgnore]
-    public bool HasReasoning => !string.IsNullOrWhiteSpace(ReasoningText);
+	/// <summary>
+	/// Модель передаёт размышления и ещё не начала выводить ответ.
+	/// </summary>
+	[BsonIgnore]
+	public bool IsThinking => IsStreaming && HasReasoning && !_hasAnswerStarted;
 
-    /// <summary>
-    /// Возвращает признак активной потоковой генерации.
-    /// </summary>
-    [BsonIgnore]
-    public bool IsStreaming
-    {
-        get => _isStreaming;
-        private set
-        {
-            if (_isStreaming == value)
-            {
-                return;
-            }
+	/// <summary>
+	/// Возвращает признак активной потоковой генерации.
+	/// </summary>
+	[BsonIgnore]
+	public bool IsStreaming
+	{
+		get => _isStreaming;
+		private set
+		{
+			if (_isStreaming == value)
+			{
+				return;
+			}
 
-            _isStreaming = value;
-            OnPropertyChanged();
-        }
-    }
+			_isStreaming = value;
+			OnPropertyChanged();
+			OnPropertyChanged(nameof(IsThinking));
+		}
+	}
 
-    /// <summary>
-    /// Разобранные текстовые и кодовые части сообщения.
-    /// </summary>
-    [BsonIgnore]
-    public List<MessagePart> Parts
-    {
-        get => _parts;
-        private set
-        {
-            _parts = value;
-            OnPropertyChanged();
-        }
-    }
+	/// <summary>
+	/// Разобранные текстовые и кодовые части сообщения.
+	/// </summary>
+	[BsonIgnore]
+	public List<MessagePart> Parts
+	{
+		get => _parts;
+		private set
+		{
+			_parts = value;
+			OnPropertyChanged();
+		}
+	}
 
-    /// <summary>
-    /// Список вложений сообщения.
-    /// </summary>
-    public List<Attachment> Attachments
-    {
-        get;
-        set;
-    } = new();
+	/// <summary>
+	/// Список вложений сообщения.
+	/// </summary>
+	public List<Attachment> Attachments
+	{
+		get;
+		set;
+	} = new();
 
-    /// <summary>
-    /// Дата создания сообщения в UTC.
-    /// </summary>
-    public DateTime CreatedAt
-    {
-        get;
-        set;
-    } = DateTime.UtcNow;
+	/// <summary>
+	/// Дата создания сообщения в UTC.
+	/// </summary>
+	public DateTime CreatedAt
+	{
+		get;
+		set;
+	} = DateTime.UtcNow;
 
-    /// <inheritdoc />
-    public event PropertyChangedEventHandler? PropertyChanged;
-    #endregion
+	/// <inheritdoc />
+	public event PropertyChangedEventHandler? PropertyChanged;
+	#endregion
 
-    #region Internal
-    /// <summary>
-    /// Переводит сообщение в состояние потоковой генерации.
-    /// </summary>
-    internal void BeginStreaming()
-    {
-        IsStreaming = true;
-    }
+	#region Internal
+	/// <summary>
+	/// Переводит сообщение в состояние потоковой генерации.
+	/// </summary>
+	internal void BeginStreaming()
+	{
+		_hasAnswerStarted = !string.IsNullOrWhiteSpace(_text);
+		IsStreaming = true;
+	}
 
-    /// <summary>
-    /// Добавляет фрагмент текста без повторного разбора Markdown.
-    /// </summary>
-    internal void AppendStreamingText(string text)
-    {
-        if (!IsStreaming || string.IsNullOrEmpty(text))
-        {
-            return;
-        }
+	/// <summary>
+	/// Добавляет фрагмент текста без повторного разбора Markdown.
+	/// </summary>
+	internal void AppendStreamingText(string text)
+	{
+		if (!IsStreaming || string.IsNullOrEmpty(text))
+		{
+			return;
+		}
 
-        _text += text;
-        OnPropertyChanged(nameof(Text));
-    }
+		// Сворачиваем один раз. После этого пользователь может раскрыть блок
+		// вручную, даже если генерация ответа ещё продолжается.
+		if (!_hasAnswerStarted && !string.IsNullOrWhiteSpace(text))
+		{
+			_hasAnswerStarted = true;
+			IsReasoningExpanded = false;
+			OnPropertyChanged(nameof(IsThinking));
+		}
 
-    /// <summary>
-    /// Завершает генерацию и выполняет разбор полного текста сообщения.
-    /// </summary>
-    internal void CompleteStreaming()
-    {
-        RebuildParts();
-        IsStreaming = false;
-    }
-    #endregion
+		_text += text;
+		OnPropertyChanged(nameof(Text));
+	}
 
-    #region Private
-    /// <summary>
-    /// Повторно разбирает текст сообщения на обычный текст и блоки кода.
-    /// </summary>
-    private void RebuildParts()
-    {
-        Parts = ParseParts(_text).ToList();
-    }
+	/// <summary>
+	/// Завершает генерацию и выполняет разбор полного текста сообщения.
+	/// </summary>
+	internal void CompleteStreaming()
+	{
+		if (!_hasAnswerStarted)
+		{
+			IsReasoningExpanded = false;
+		}
 
-    /// <summary>
-    /// Разбирает текст на отдельные части.
-    /// </summary>
-    private IEnumerable<MessagePart> ParseParts(string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            yield break;
-        }
+		RebuildParts();
+		IsStreaming = false;
+	}
+	#endregion
 
-        var isUser = Role == MessageRole.User;
-        var lastIndex = 0;
+	#region Private
+	/// <summary>
+	/// Повторно разбирает текст сообщения на обычный текст и блоки кода.
+	/// </summary>
+	private void RebuildParts()
+	{
+		Parts = ParseParts(_text).ToList();
+	}
 
-        foreach (Match match in CodeBlockRegex.Matches(text))
-        {
-            if (match.Index > lastIndex)
-            {
-                yield return new MessagePart
-                {
-                    IsCode = false,
-                    Content = text.Substring(lastIndex, match.Index - lastIndex),
-                    IsUser = isUser
-                };
-            }
+	/// <summary>
+	/// Разбирает текст на отдельные части.
+	/// </summary>
+	private IEnumerable<MessagePart> ParseParts(string text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			yield break;
+		}
 
-            var language = match.Groups[1].Success
-                ? match.Groups[1].Value
-                : "text";
+		var isUser = Role == MessageRole.User;
+		var lastIndex = 0;
 
-            yield return new MessagePart
-            {
-                IsCode = true,
-                Language = language,
-                Content = match.Groups[2].Value,
-                IsUser = isUser
-            };
+		foreach (Match match in CodeBlockRegex.Matches(text))
+		{
+			if (match.Index > lastIndex)
+			{
+				yield return new MessagePart
+				{
+					IsCode = false,
+					Content = text.Substring(lastIndex, match.Index - lastIndex),
+					IsUser = isUser
+				};
+			}
 
-            lastIndex = match.Index + match.Length;
-        }
+			var language = match.Groups[1].Success
+				? match.Groups[1].Value
+				: "text";
 
-        if (lastIndex < text.Length)
-        {
-            yield return new MessagePart
-            {
-                IsCode = false,
-                Content = text.Substring(lastIndex),
-                IsUser = isUser
-            };
-        }
-    }
+			yield return new MessagePart
+			{
+				IsCode = true,
+				Language = language,
+				Content = match.Groups[2].Value,
+				IsUser = isUser
+			};
 
-    /// <summary>
-    /// Уведомляет подписчиков об изменении свойства.
-    /// </summary>
-    protected void OnPropertyChanged(
-        [CallerMemberName] string? propertyName = null)
-    {
-        PropertyChanged?.Invoke(
-            this,
-            new PropertyChangedEventArgs(propertyName));
-    }
-    #endregion
+			lastIndex = match.Index + match.Length;
+		}
+
+		if (lastIndex < text.Length)
+		{
+			yield return new MessagePart
+			{
+				IsCode = false,
+				Content = text.Substring(lastIndex),
+				IsUser = isUser
+			};
+		}
+	}
+
+	/// <summary>
+	/// Уведомляет подписчиков об изменении свойства.
+	/// </summary>
+	protected void OnPropertyChanged(
+		[CallerMemberName] string? propertyName = null)
+	{
+		PropertyChanged?.Invoke(
+			this,
+			new PropertyChangedEventArgs(propertyName));
+	}
+	#endregion
 }
