@@ -1,36 +1,88 @@
-using AiChatDesktop.Models.Enums;
-using CommunityToolkit.Mvvm.ComponentModel;
-using LiteDB;
+﻿using AiChatDesktop.Models.Enums;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace AiChatDesktop.Models;
 
-public class Chat : ObservableObject
+/// <summary>
+/// Модель чата.
+/// </summary>
+public class Chat : INotifyPropertyChanged
 {
     private string _title = "Новый чат";
     private bool _isEditingTitle;
 
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id
+    {
+        get;
+        set;
+    } = Guid.NewGuid();
 
     public string Title
     {
         get => _title;
-        set => SetProperty(ref _title, value);
+        set
+        {
+            if (_title == value)
+            {
+                return;
+            }
+            _title = value;
+            OnPropertyChanged();
+        }
     }
 
-    [BsonIgnore]
+    /// <summary>
+    /// Флаг, указывающий, что название чата сейчас редактируется.
+    /// </summary>
     public bool IsEditingTitle
     {
         get => _isEditingTitle;
-        set => SetProperty(ref _isEditingTitle, value);
+        set
+        {
+            if (_isEditingTitle == value)
+            {
+                return;
+            }
+            _isEditingTitle = value;
+            OnPropertyChanged();
+        }
     }
 
-    public ProviderType Provider { get; set; } = ProviderType.OpenAiCompatible;
-    public string ModelId { get; set; } = string.Empty;
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
-    public List<Message> Messages { get; set; } = new();
+    public ProviderType Provider
+    {
+        get;
+        set;
+    } = ProviderType.OpenAiCompatible;
 
-    public ContextOptions Context { get; set; } = new();
-    public long? LastInputTokens { get; set; }
-    public long? LastOutputTokens { get; set; }
+    public string ModelId
+    {
+        get;
+        set;
+    } = string.Empty;
+
+    public DateTime CreatedAt
+    {
+        get;
+        set;
+    } = DateTime.UtcNow;
+
+    public DateTime UpdatedAt
+    {
+        get;
+        set;
+    } = DateTime.UtcNow;
+
+    public List<Message> Messages
+    {
+        get;
+        set;
+    } = new();
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }

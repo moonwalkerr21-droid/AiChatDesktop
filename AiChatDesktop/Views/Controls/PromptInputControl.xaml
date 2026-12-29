@@ -374,9 +374,7 @@
                             <Run Text="{Binding CurrentModelDisplay, Mode=OneWay}"/>
 
                         </TextBlock>
-                        <local:ContextButton Tag="{Binding ElementName=Editor}" Style="{StaticResource BaseButtonStyle}"
-                                             HorizontalAlignment="Left" Background="Transparent" Padding="0,2"
-                                             FontSize="12" AutomationProperties.Name="Настроить контекст"/>
+
                     </StackPanel>
 
                 </DockPanel>
