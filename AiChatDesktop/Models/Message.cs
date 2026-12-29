@@ -1,73 +1,36 @@
-﻿using LiteDB;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using LiteDB;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AiChatDesktop.Models;
 
 /// <summary>
-/// Представляет часть сообщения.
+/// Представляет сообщение чата.
 /// </summary>
-public class MessagePart
-{
-	#region Properties
-	/// <summary>
-	/// Флаг, обозначающий, является ли часть сообщения кодом.
-	/// </summary>
-	public bool IsCode
-	{
-		get;
-		set;
-	}
-
-	/// <summary>
-	/// Язык программирования.
-	/// </summary>
-	public string Language
-	{
-		get;
-		set;
-	} = string.Empty;
-
-	/// <summary>
-	/// Контент сообщения.
-	/// </summary>
-	public string Content
-	{
-		get;
-		set;
-	} = string.Empty;
-
-	/// <summary>
-	/// Флаг, отображающий, является ли сообщение от пользователя.
-	/// </summary>
-	public bool IsUser
-	{
-		get;
-		set;
-	}
-	#endregion
-}
-
-/// <summary>
-/// Представляет сообщение.
-/// </summary>
-public class Message : INotifyPropertyChanged
+public class Message : ObservableObject
 {
 	#region Data
+	private static readonly Regex Fence = new(
+		@"```(\w+)?[ \t]*\r?\n([\s\S]*?)(```|\z)",
+		RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
 	private string _text = string.Empty;
-	private string _editDraft = string.Empty;
-	private string _reasoningText = string.Empty;
-	private bool _isEditing;
-	private bool _isReasoningExpanded;
-	private bool _isStreaming;
-	private bool _hasAnswerStarted;
+	private StringBuilder? _stream;
+	private string? _snapshot;
 
-	private static readonly Regex CodeBlockRegex = new(
-		@"```(\w+)?\s*\n([\s\S]*?)(?:```|$)",
-		RegexOptions.Singleline | RegexOptions.Compiled);
+	private string _reasoning = string.Empty;
+	private string _draft = string.Empty;
 
-	private List<MessagePart> _parts = new();
+	private bool _editing;
+	private bool _expanded;
+	private bool _started;
+
+	private MessageRole _role;
+
+	private List<MessagePart>? _parts;
+
+	private bool _canOpenCode;
 	#endregion
 
 	#region Properties
@@ -90,49 +53,35 @@ public class Message : INotifyPropertyChanged
 	}
 
 	/// <summary>
+	/// Дата создания сообщения.
+	/// </summary>
+	public DateTime CreatedAt
+	{
+		get;
+		set;
+	} = DateTime.UtcNow;
+
+	/// <summary>
+	/// Вложения сообщения.
+	/// </summary>
+	public List<Attachment> Attachments
+	{
+		get;
+		set;
+	} = new();
+
+	/// <summary>
 	/// Роль отправителя.
 	/// </summary>
 	public MessageRole Role
 	{
-		get;
-		set;
-	}
-
-	/// <summary>
-	/// Флаг режима редактирования.
-	/// </summary>
-	[BsonIgnore]
-	public bool IsEditing
-	{
-		get => _isEditing;
+		get => _role;
 		set
 		{
-			if (_isEditing == value)
+			if (SetProperty(ref _role, value))
 			{
-				return;
+				InvalidateParts();
 			}
-
-			_isEditing = value;
-			OnPropertyChanged();
-		}
-	}
-
-	/// <summary>
-	/// Черновик редактирования сообщения.
-	/// </summary>
-	[BsonIgnore]
-	public string EditDraft
-	{
-		get => _editDraft;
-		set
-		{
-			if (_editDraft == value)
-			{
-				return;
-			}
-
-			_editDraft = value ?? string.Empty;
-			OnPropertyChanged();
 		}
 	}
 
@@ -141,20 +90,26 @@ public class Message : INotifyPropertyChanged
 	/// </summary>
 	public string Text
 	{
-		get => _text;
+		get => _stream == null
+			? _text
+			: (_snapshot ??= _stream.ToString());
+
 		set
 		{
-			if (_text == value)
+			value ??= string.Empty;
+
+			if (_stream == null && value == _text)
 			{
 				return;
 			}
 
-			_text = value ?? string.Empty;
+			_text = value;
 
-			if (!IsStreaming)
-			{
-				RebuildParts();
-			}
+			_stream?.Clear().Append(value);
+
+			_snapshot = null;
+
+			InvalidateParts();
 
 			OnPropertyChanged();
 		}
@@ -165,233 +120,262 @@ public class Message : INotifyPropertyChanged
 	/// </summary>
 	public string ReasoningText
 	{
-		get => _reasoningText;
+		get => _reasoning;
 		set
 		{
-			if (_reasoningText == value)
+			var had = HasReasoning;
+
+			if (SetProperty(ref _reasoning, value ?? string.Empty)
+				&& had != HasReasoning)
 			{
-				return;
-			}
+				IsReasoningExpanded = IsThinking;
 
-			var hadReasoning = HasReasoning;
-
-			_reasoningText = value ?? string.Empty;
-			OnPropertyChanged();
-
-			if (hadReasoning != HasReasoning)
-			{
-				// При чтении истории из LiteDB блок остаётся свёрнутым.
-				IsReasoningExpanded = HasReasoning && IsStreaming && !_hasAnswerStarted;
 				OnPropertyChanged(nameof(HasReasoning));
+
 				OnPropertyChanged(nameof(IsThinking));
 			}
 		}
 	}
 
 	/// <summary>
-	/// Флаг раскрытия блока размышлений.
+	/// Признак редактирования сообщения.
+	/// </summary>
+	[BsonIgnore]
+	public bool IsEditing
+	{
+		get => _editing;
+		set => SetProperty(ref _editing, value);
+	}
+
+	/// <summary>
+	/// Черновик редактируемого сообщения.
+	/// </summary>
+	[BsonIgnore]
+	public string EditDraft
+	{
+		get => _draft;
+		set => SetProperty(
+			ref _draft,
+			value ?? string.Empty);
+	}
+
+	/// <summary>
+	/// Признак раскрытого блока размышлений.
 	/// </summary>
 	[BsonIgnore]
 	public bool IsReasoningExpanded
 	{
-		get => _isReasoningExpanded;
-		set
-		{
-			if (_isReasoningExpanded == value)
-			{
-				return;
-			}
-
-			_isReasoningExpanded = value;
-			OnPropertyChanged();
-		}
+		get => _expanded;
+		set => SetProperty(ref _expanded, value);
 	}
 
 	/// <summary>
-	/// Возвращает признак наличия размышлений.
+	/// Признак потоковой генерации.
 	/// </summary>
 	[BsonIgnore]
-	public bool HasReasoning => !string.IsNullOrWhiteSpace(ReasoningText);
+	public bool IsStreaming => _stream != null;
+
+	/// <summary>
+	/// Признак наличия размышлений.
+	/// </summary>
+	[BsonIgnore]
+	public bool HasReasoning =>
+		!string.IsNullOrWhiteSpace(_reasoning);
 
 	/// <summary>
 	/// Модель передаёт размышления и ещё не начала выводить ответ.
 	/// </summary>
 	[BsonIgnore]
-	public bool IsThinking => IsStreaming && HasReasoning && !_hasAnswerStarted;
+	public bool IsThinking =>
+		HasReasoning && IsStreaming && !_started;
 
 	/// <summary>
-	/// Возвращает признак активной потоковой генерации.
+	/// Разобранные части сообщения.
 	/// </summary>
 	[BsonIgnore]
-	public bool IsStreaming
+	public IReadOnlyList<MessagePart> Parts =>
+		IsStreaming
+			? []
+			: (_parts ??= ParseParts());
+
+	/// <summary>
+	/// Возможность открытия первого большого блока кода
+	/// в боковой панели.
+	/// </summary>
+	[BsonIgnore]
+	public bool CanOpenCode
 	{
-		get => _isStreaming;
-		private set
+		get
 		{
-			if (_isStreaming == value)
+			if (IsStreaming || Role != MessageRole.Assistant)
 			{
-				return;
+				return false;
 			}
 
-			_isStreaming = value;
-			OnPropertyChanged();
-			OnPropertyChanged(nameof(IsThinking));
+			_ = Parts;
+
+			return _canOpenCode;
 		}
 	}
-
-	/// <summary>
-	/// Разобранные текстовые и кодовые части сообщения.
-	/// </summary>
-	[BsonIgnore]
-	public List<MessagePart> Parts
-	{
-		get => _parts;
-		private set
-		{
-			_parts = value;
-			OnPropertyChanged();
-		}
-	}
-
-	/// <summary>
-	/// Список вложений сообщения.
-	/// </summary>
-	public List<Attachment> Attachments
-	{
-		get;
-		set;
-	} = new();
-
-	/// <summary>
-	/// Дата создания сообщения в UTC.
-	/// </summary>
-	public DateTime CreatedAt
-	{
-		get;
-		set;
-	} = DateTime.UtcNow;
-
-	/// <inheritdoc />
-	public event PropertyChangedEventHandler? PropertyChanged;
 	#endregion
 
 	#region Internal
 	/// <summary>
-	/// Переводит сообщение в состояние потоковой генерации.
+	/// Переводит сообщение в режим потоковой генерации.
 	/// </summary>
 	internal void BeginStreaming()
 	{
-		_hasAnswerStarted = !string.IsNullOrWhiteSpace(_text);
-		IsStreaming = true;
-	}
-
-	/// <summary>
-	/// Добавляет фрагмент текста без повторного разбора Markdown.
-	/// </summary>
-	internal void AppendStreamingText(string text)
-	{
-		if (!IsStreaming || string.IsNullOrEmpty(text))
+		if (IsStreaming)
 		{
 			return;
 		}
 
-		// Сворачиваем один раз. После этого пользователь может раскрыть блок
-		// вручную, даже если генерация ответа ещё продолжается.
-		if (!_hasAnswerStarted && !string.IsNullOrWhiteSpace(text))
+		_started = !string.IsNullOrWhiteSpace(_text);
+
+		_stream = new StringBuilder(_text);
+
+		_snapshot = null;
+
+		OnPropertyChanged(nameof(IsStreaming));
+
+		OnPropertyChanged(nameof(IsThinking));
+
+		InvalidateParts();
+	}
+
+	/// <summary>
+	/// Добавляет очередной фрагмент ответа.
+	/// </summary>
+	internal void AppendStreamingText(string text)
+	{
+		if (_stream == null || string.IsNullOrEmpty(text))
 		{
-			_hasAnswerStarted = true;
+			return;
+		}
+
+		if (!_started && !string.IsNullOrWhiteSpace(text))
+		{
+			_started = true;
+
 			IsReasoningExpanded = false;
+
 			OnPropertyChanged(nameof(IsThinking));
 		}
 
-		_text += text;
+		_stream.Append(text);
+
+		_snapshot = null;
+
 		OnPropertyChanged(nameof(Text));
 	}
 
 	/// <summary>
-	/// Завершает генерацию и выполняет разбор полного текста сообщения.
+	/// Завершает потоковую генерацию.
 	/// </summary>
 	internal void CompleteStreaming()
 	{
-		if (!_hasAnswerStarted)
+		if (_stream == null)
+		{
+			return;
+		}
+
+		if (!_started)
 		{
 			IsReasoningExpanded = false;
 		}
 
-		RebuildParts();
-		IsStreaming = false;
+		_text = Text;
+
+		_stream = null;
+
+		_snapshot = null;
+
+		OnPropertyChanged(nameof(IsStreaming));
+
+		OnPropertyChanged(nameof(IsThinking));
+
+		OnPropertyChanged(nameof(Parts));
+
+		OnPropertyChanged(nameof(CanOpenCode));
 	}
 	#endregion
 
 	#region Private
 	/// <summary>
-	/// Повторно разбирает текст сообщения на обычный текст и блоки кода.
+	/// Сбрасывает кэш разобранных частей сообщения.
 	/// </summary>
-	private void RebuildParts()
+	private void InvalidateParts()
 	{
-		Parts = ParseParts(_text).ToList();
+		_parts = null;
+
+		OnPropertyChanged(nameof(Parts));
+
+		OnPropertyChanged(nameof(CanOpenCode));
 	}
 
 	/// <summary>
-	/// Разбирает текст на отдельные части.
+	/// Разбирает сообщение на текстовые и кодовые части.
 	/// </summary>
-	private IEnumerable<MessagePart> ParseParts(string text)
+	private List<MessagePart> ParseParts()
 	{
-		if (string.IsNullOrEmpty(text))
-		{
-			yield break;
-		}
+		var result = new List<MessagePart>();
 
-		var isUser = Role == MessageRole.User;
-		var lastIndex = 0;
+		var user = Role == MessageRole.User;
 
-		foreach (Match match in CodeBlockRegex.Matches(text))
+		var start = 0;
+
+		var firstCode = true;
+
+		_canOpenCode = false;
+
+		void AddText(int end)
 		{
-			if (match.Index > lastIndex)
+			if (end > start)
 			{
-				yield return new MessagePart
+				result.Add(new MessagePart
 				{
-					IsCode = false,
-					Content = text.Substring(lastIndex, match.Index - lastIndex),
-					IsUser = isUser
-				};
+					Content = _text[start..end],
+					IsUser = user
+				});
 			}
-
-			var language = match.Groups[1].Success
-				? match.Groups[1].Value
-				: "text";
-
-			yield return new MessagePart
-			{
-				IsCode = true,
-				Language = language,
-				Content = match.Groups[2].Value,
-				IsUser = isUser
-			};
-
-			lastIndex = match.Index + match.Length;
 		}
 
-		if (lastIndex < text.Length)
+		if (_text.Contains("```", StringComparison.Ordinal))
 		{
-			yield return new MessagePart
+			foreach (Match match in Fence.Matches(_text))
 			{
-				IsCode = false,
-				Content = text.Substring(lastIndex),
-				IsUser = isUser
-			};
-		}
-	}
+				AddText(match.Index);
 
-	/// <summary>
-	/// Уведомляет подписчиков об изменении свойства.
-	/// </summary>
-	protected void OnPropertyChanged(
-		[CallerMemberName] string? propertyName = null)
-	{
-		PropertyChanged?.Invoke(
-			this,
-			new PropertyChangedEventArgs(propertyName));
+				var code = match.Groups[2].Value;
+
+				if (firstCode)
+				{
+					_canOpenCode =
+						match.Groups[3].Length == 3
+						&& code.AsSpan().Count('\n') >= 19;
+
+					firstCode = false;
+				}
+
+				result.Add(new MessagePart
+				{
+					IsCode = true,
+					IsUser = user,
+
+					Language = match.Groups[1].Success
+						? match.Groups[1].Value
+						: "text",
+
+					Content = code
+				});
+
+				start = match.Index + match.Length;
+			}
+		}
+
+		AddText(_text.Length);
+
+		return result;
 	}
 	#endregion
 }

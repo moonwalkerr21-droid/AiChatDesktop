@@ -14,17 +14,27 @@ public partial class ChatFeedViewModel(
 	IChatStorageService storage) : ObservableObject
 {
 	#region Data
-	private Guid _chatId;
+	private ObservableCollection<Message> _messages = new();
 	#endregion
 
 	#region Properties
+	/// <summary>
+	/// Идентификатор текущего чата.
+	/// </summary>
+	public Guid ChatId
+	{
+		get;
+		private set;
+	}
+
 	/// <summary>
 	/// Коллекция сообщений текущего чата.
 	/// </summary>
 	public ObservableCollection<Message> Messages
 	{
-		get;
-	} = new();
+		get => _messages;
+		private set => SetProperty(ref _messages, value);
+	}
 	#endregion
 
 	#region Events
@@ -40,14 +50,10 @@ public partial class ChatFeedViewModel(
 	/// </summary>
 	public void LoadChat(Chat chat)
 	{
-		_chatId = chat.Id;
+		ChatId = chat.Id;
 
-		Messages.Clear();
-
-		foreach (var message in chat.Messages)
-		{
-			Messages.Add(message);
-		}
+		Messages = new ObservableCollection<Message>(
+			chat.Messages);
 	}
 
 	/// <summary>
@@ -55,17 +61,17 @@ public partial class ChatFeedViewModel(
 	/// </summary>
 	public void Clear()
 	{
-		_chatId = Guid.Empty;
+		ChatId = Guid.Empty;
 
-		Messages.Clear();
+		Messages = new ObservableCollection<Message>();
 	}
 
 	/// <summary>
-	/// Создаёт операцию чтения изображения для текущего чата.
+	/// Создаёт операцию чтения изображения.
 	/// </summary>
 	public Func<byte[]> GetReader(Guid imageId)
 	{
-		var chatId = _chatId;
+		var chatId = ChatId;
 
 		return () => storage.ReadImage(
 			chatId,
@@ -74,6 +80,18 @@ public partial class ChatFeedViewModel(
 	#endregion
 
 	#region Commands
+	[RelayCommand]
+	private void OpenCode(Message? message)
+	{
+		if (message?.CanOpenCode == true
+			&& message.ChatId == ChatId)
+		{
+			OpenCodePanelRequested?.Invoke(
+				this,
+				message);
+		}
+	}
+
 	[RelayCommand]
 	private void CopyMessage(Message? message)
 	{

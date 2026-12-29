@@ -123,7 +123,7 @@
                     Margin="0,6,0,0">
 
                 <controls:MarkdownViewControl Markdown="{Binding ReasoningText}"
-                                              IsUser="False"/>
+                                              Streaming="{Binding IsThinking}"/>
 
             </Border>
 
@@ -166,87 +166,176 @@
 
         </DataTemplate>
 
-        <DataTemplate x:Key="Part">
+        <DataTemplate x:Key="MarkdownPart">
 
-            <Grid>
+            <controls:MarkdownViewControl Markdown="{Binding Content}"
+                                          IsUser="{Binding IsUser}"/>
 
-                <controls:MarkdownViewControl x:Name="TextPart"
-                                              Markdown="{Binding Content}"
-                                              IsUser="{Binding IsUser}"/>
+        </DataTemplate>
 
-                <Border x:Name="CodeBlock"
-                        Background="#1a1c20"
-                        CornerRadius="8"
-                        BorderBrush="#333"
-                        BorderThickness="1"
-                        Margin="0,6"
-                        Visibility="Collapsed">
+        <DataTemplate x:Key="CodePart">
 
-                    <DockPanel>
+            <Border Background="#1a1c20"
+                    CornerRadius="8"
+                    BorderBrush="#333"
+                    BorderThickness="1"
+                    Margin="0,6">
 
-                        <Border DockPanel.Dock="Top"
-                                Background="#2d2d2d"
-                                CornerRadius="8,8,0,0"
-                                Padding="12,6">
+                <DockPanel>
 
-                            <Grid>
+                    <Border DockPanel.Dock="Top"
+                            Background="#2d2d2d"
+                            CornerRadius="8,8,0,0"
+                            Padding="12,6">
 
-                                <TextBlock Text="{Binding Language}"
-                                           Foreground="#aaa"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"/>
+                        <Grid>
 
-                                <Button Content="Копировать"
-                                        HorizontalAlignment="Right"
-                                        Style="{StaticResource BaseButtonStyle}"
-                                        Padding="8,2"
-                                        FontSize="11"
-                                        CommandParameter="{Binding Content}"
-                                        Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                            <TextBlock Text="{Binding Language}"
+                                       Foreground="#aaa"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"/>
 
-                            </Grid>
+                            <Button Content="Копировать"
+                                    HorizontalAlignment="Right"
+                                    Style="{StaticResource BaseButtonStyle}"
+                                    Padding="8,2"
+                                    FontSize="11"
+                                    CommandParameter="{Binding Content}"
+                                    Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
 
-                        </Border>
+                        </Grid>
 
-                        <controls:CodeBlockViewControl Code="{Binding Content}"
-                                                       Language="{Binding Language}"
-                                                       Margin="12"/>
+                    </Border>
 
-                    </DockPanel>
+                    <controls:CodeBlockViewControl Code="{Binding Content}"
+                                                   CodeLanguage="{Binding Language}"
+                                                   Margin="12"/>
 
-                </Border>
+                </DockPanel>
 
-            </Grid>
+            </Border>
 
-            <DataTemplate.Triggers>
+        </DataTemplate>
 
-                <DataTrigger Binding="{Binding IsCode}" Value="True">
-                    <Setter TargetName="TextPart"
-                            Property="Visibility"
-                            Value="Collapsed"/>
-                    <Setter TargetName="CodeBlock"
-                            Property="Visibility"
-                            Value="Visible"/>
-                </DataTrigger>
+        <DataTemplate x:Key="Completed">
 
-            </DataTemplate.Triggers>
+            <ItemsControl ItemsSource="{Binding Parts}">
+
+                <ItemsControl.ItemTemplate>
+
+                    <DataTemplate>
+
+                        <ContentControl x:Name="Part"
+                                        Focusable="False"
+                                        HorizontalContentAlignment="Stretch"
+                                        Content="{Binding}"
+                                        ContentTemplate="{StaticResource MarkdownPart}"/>
+
+                        <DataTemplate.Triggers>
+
+                            <DataTrigger Binding="{Binding IsCode}"
+                                         Value="True">
+
+                                <Setter TargetName="Part"
+                                        Property="ContentTemplate"
+                                        Value="{StaticResource CodePart}"/>
+
+                            </DataTrigger>
+
+                        </DataTemplate.Triggers>
+
+                    </DataTemplate>
+
+                </ItemsControl.ItemTemplate>
+
+            </ItemsControl>
+
+        </DataTemplate>
+
+        <DataTemplate x:Key="Live">
+
+            <controls:MarkdownViewControl Markdown="{Binding Text}"
+                                          Streaming="True"/>
+
+        </DataTemplate>
+
+        <DataTemplate x:Key="Editor">
+
+            <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
+                     TextWrapping="Wrap"
+                     AcceptsReturn="True"
+                     Background="#2b2a27"
+                     Foreground="{StaticResource TextPrimaryBrush}"
+                     BorderThickness="0"
+                     Padding="8"
+                     MinHeight="40"
+                     Margin="0,4"
+                     VerticalScrollBarVisibility="Auto"
+                     FontSize="16"/>
 
         </DataTemplate>
 
     </UserControl.Resources>
 
-    <ScrollViewer x:Name="MessageScroll"
-                  Background="{StaticResource BackgroundBrush}"
-                  VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled"
-                  FontFamily="{StaticResource AppFontFamily}"
-                  TextOptions.TextFormattingMode="Ideal"
-                  TextOptions.TextRenderingMode="ClearType">
+    <Grid Background="{StaticResource BackgroundBrush}">
 
-        <ItemsControl ItemsSource="{Binding Messages}"
-                      Margin="24">
+        <ListBox x:Name="Feed"
+                 FontFamily="{StaticResource AppFontFamily}"
+                 BorderThickness="0"
+                 Background="Transparent"
+                 TextOptions.TextFormattingMode="Ideal"
+                 TextOptions.TextRenderingMode="ClearType"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 VirtualizingPanel.CacheLength="0.5,0.5"
+                 VirtualizingPanel.CacheLengthUnit="Page"
+                 ScrollViewer.CanContentScroll="True">
 
-            <ItemsControl.ItemTemplate>
+            <ListBox.Template>
+
+                <ControlTemplate TargetType="ListBox">
+
+                    <ScrollViewer x:Name="Viewport"
+                                  CanContentScroll="True"
+                                  Background="Transparent"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+
+                        <VirtualizingStackPanel x:Name="Rows"
+                                                IsItemsHost="True"/>
+
+                    </ScrollViewer>
+
+                </ControlTemplate>
+
+            </ListBox.Template>
+
+            <ListBox.ItemContainerStyle>
+
+                <Style TargetType="ListBoxItem">
+
+                    <Setter Property="Focusable"
+                            Value="False"/>
+
+                    <Setter Property="Template">
+                        <Setter.Value>
+
+                            <ControlTemplate TargetType="ListBoxItem">
+
+                                <ContentPresenter Margin="24,0"
+                                                  HorizontalAlignment="Stretch"/>
+
+                            </ControlTemplate>
+
+                        </Setter.Value>
+                    </Setter>
+
+                </Style>
+
+            </ListBox.ItemContainerStyle>
+
+            <ListBox.ItemTemplate>
 
                 <DataTemplate DataType="{x:Type models:Message}">
 
@@ -290,9 +379,11 @@
                                           Margin="0,0,0,8">
 
                                 <ItemsControl.ItemsPanel>
+
                                     <ItemsPanelTemplate>
                                         <WrapPanel/>
                                     </ItemsPanelTemplate>
+
                                 </ItemsControl.ItemsPanel>
 
                                 <ItemsControl.ItemTemplate>
@@ -323,28 +414,11 @@
 
                             </ItemsControl>
 
-                            <controls:MarkdownViewControl x:Name="Stream"
-                                                          Markdown="{Binding Text}"
-                                                          IsUser="False"
-                                                          Visibility="Collapsed"/>
-
-                            <ItemsControl x:Name="Parts"
-                                          ItemsSource="{Binding Parts}"
-                                          ItemTemplate="{StaticResource Part}"/>
-
-                            <TextBox x:Name="Draft"
-                                     Visibility="Collapsed"
-                                     Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
-                                     TextWrapping="Wrap"
-                                     AcceptsReturn="True"
-                                     Background="#2b2a27"
-                                     Foreground="{StaticResource TextPrimaryBrush}"
-                                     BorderThickness="0"
-                                     Padding="8"
-                                     MinHeight="40"
-                                     Margin="0,4"
-                                     VerticalScrollBarVisibility="Auto"
-                                     FontSize="16"/>
+                            <ContentControl x:Name="Body"
+                                            Focusable="False"
+                                            HorizontalContentAlignment="Stretch"
+                                            Content="{Binding}"
+                                            ContentTemplate="{StaticResource Completed}"/>
 
                             <StackPanel Orientation="Horizontal"
                                         HorizontalAlignment="Right"
@@ -358,6 +432,17 @@
                                         FontSize="12"
                                         CommandParameter="{Binding}"
                                         Command="{Binding DataContext.StartEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+
+                                <Button x:Name="PanelButton"
+                                        Content="Открыть код"
+                                        ToolTip="Первый блок кода в боковой панели"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource BaseButtonStyle}"
+                                        Margin="0,0,8,0"
+                                        Padding="8,3"
+                                        FontSize="12"
+                                        CommandParameter="{Binding}"
+                                        Command="{Binding DataContext.OpenCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
 
                                 <Button x:Name="Copy"
                                         Content="Копировать ответ"
@@ -464,37 +549,34 @@
 
                         </DataTrigger>
 
-                        <DataTrigger Binding="{Binding IsStreaming}"
+                        <DataTrigger Binding="{Binding CanOpenCode}"
                                      Value="True">
 
-                            <Setter TargetName="Stream"
+                            <Setter TargetName="PanelButton"
                                     Property="Visibility"
                                     Value="Visible"/>
 
-                            <Setter TargetName="Parts"
-                                    Property="Visibility"
-                                    Value="Collapsed"/>
+                        </DataTrigger>
+
+                        <DataTrigger Binding="{Binding IsStreaming}"
+                                     Value="True">
+
+                            <Setter TargetName="Body"
+                                    Property="ContentTemplate"
+                                    Value="{StaticResource Live}"/>
 
                         </DataTrigger>
 
                         <DataTrigger Binding="{Binding IsEditing}"
                                      Value="True">
 
-                            <Setter TargetName="Stream"
-                                    Property="Visibility"
-                                    Value="Collapsed"/>
-
-                            <Setter TargetName="Parts"
-                                    Property="Visibility"
-                                    Value="Collapsed"/>
+                            <Setter TargetName="Body"
+                                    Property="ContentTemplate"
+                                    Value="{StaticResource Editor}"/>
 
                             <Setter TargetName="Edit"
                                     Property="Visibility"
                                     Value="Collapsed"/>
-
-                            <Setter TargetName="Draft"
-                                    Property="Visibility"
-                                    Value="Visible"/>
 
                             <Setter TargetName="Actions"
                                     Property="Visibility"
@@ -506,10 +588,32 @@
 
                 </DataTemplate>
 
-            </ItemsControl.ItemTemplate>
+            </ListBox.ItemTemplate>
 
-        </ItemsControl>
+        </ListBox>
 
-    </ScrollViewer>
+        <Button x:Name="Jump"
+                Width="36"
+                Height="36"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Right"
+                Margin="0,0,24,16"
+                Style="{StaticResource AccentButtonStyle}"
+                Padding="0"
+                Visibility="Collapsed"
+                ToolTip="К последнему сообщению"
+                AutomationProperties.Name="К последнему сообщению"
+                Click="OnJump">
+
+            <Path Data="M 1,9 L 8,16 L 15,9 M 8,1 L 8,16"
+                  Stroke="White"
+                  StrokeThickness="2.3"
+                  StrokeLineJoin="Round"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"/>
+
+        </Button>
+
+    </Grid>
 
 </UserControl>
