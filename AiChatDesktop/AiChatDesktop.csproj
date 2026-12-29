@@ -1,4 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+
 	<PropertyGroup>
 		<Version>2.0.0</Version>
 		<OutputType>WinExe</OutputType>
@@ -6,7 +7,10 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UseWPF>true</UseWPF>
+
 		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<ApplicationIcon>Assets\AiChatDesktop.ico</ApplicationIcon>
+
 		<RootNamespace>AiChatDesktop</RootNamespace>
 		<AssemblyName>AiChatDesktop</AssemblyName>
 
@@ -39,4 +43,5 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
 	</ItemGroup>
+
 </Project>
