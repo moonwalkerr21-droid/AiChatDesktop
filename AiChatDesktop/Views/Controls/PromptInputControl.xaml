@@ -1,20 +1,28 @@
 ﻿<UserControl x:Class="AiChatDesktop.Views.Controls.PromptInputControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:AiChatDesktop.Views.Controls"
              xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit">
 
     <UserControl.Resources>
+
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
         <ContextMenu x:Key="PromptMenu">
-            <MenuItem Header="Вырезать" Command="ApplicationCommands.Cut"/>
-            <MenuItem Header="Копировать" Command="ApplicationCommands.Copy"/>
-            <MenuItem Header="Вставить" Command="ApplicationCommands.Paste"/>
+            <MenuItem Header="Вырезать"
+                      Command="ApplicationCommands.Cut"/>
+            <MenuItem Header="Копировать"
+                      Command="ApplicationCommands.Copy"/>
+            <MenuItem Header="Вставить"
+                      Click="OnPaste"/>
             <Separator/>
-            <MenuItem Header="Выделить всё" Command="ApplicationCommands.SelectAll"/>
+            <MenuItem Header="Выделить всё"
+                      Command="ApplicationCommands.SelectAll"/>
         </ContextMenu>
 
-        <Style x:Key="SearchToggleStyle" TargetType="ToggleButton">
+        <Style x:Key="SearchToggleStyle"
+               TargetType="ToggleButton">
+
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
@@ -25,6 +33,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
+
                         <Border x:Name="Bd"
                                 CornerRadius="16"
                                 Background="{TemplateBinding Background}"
@@ -34,9 +43,11 @@
 
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
+
                         </Border>
 
                         <ControlTemplate.Triggers>
+
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd"
                                         Property="Background"
@@ -47,28 +58,62 @@
                                 <Setter TargetName="Bd"
                                         Property="Background"
                                         Value="#1F3A5F"/>
-
                                 <Setter TargetName="Bd"
                                         Property="BorderBrush"
                                         Value="{StaticResource AccentBrush}"/>
-
                                 <Setter Property="Foreground"
                                         Value="{StaticResource AccentBrush}"/>
                             </Trigger>
+
                         </ControlTemplate.Triggers>
+
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+
         </Style>
+
+        <DataTemplate x:Key="FileDraft">
+
+            <Button Style="{StaticResource BaseButtonStyle}"
+                    Background="Transparent"
+                    Padding="8,4"
+                    Foreground="{StaticResource AccentBrush}"
+                    ToolTip="{Binding FileName}"
+                    Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    CommandParameter="{Binding}">
+
+                <TextBlock Text="{Binding FileName}"
+                           MaxWidth="190"
+                           TextTrimming="CharacterEllipsis"/>
+
+            </Button>
+
+        </DataTemplate>
+
+        <DataTemplate x:Key="ImageDraft">
+
+            <local:ImageTile Width="96"
+                             Height="68"
+                             Padding="0"
+                             ToolTip="{Binding FileName}"
+                             Style="{StaticResource BaseButtonStyle}"
+                             AutomationProperties.Name="{Binding FileName}"/>
+
+        </DataTemplate>
+
     </UserControl.Resources>
 
-    <Border Background="{StaticResource BackgroundBrush}" Padding="24,16">
+    <Border Background="{StaticResource BackgroundBrush}"
+            Padding="24,16">
+
         <Grid AllowDrop="True"
               PreviewDragOver="OnDragOver"
               PreviewDragLeave="OnDragLeave"
               PreviewDrop="OnDropFiles">
 
             <StackPanel>
+
                 <TextBlock Text="{Binding ValidationError}"
                            TextWrapping="Wrap"
                            Foreground="{StaticResource ErrorBrush}"
@@ -85,6 +130,7 @@
                             </Style.Triggers>
                         </Style>
                     </TextBlock.Style>
+
                 </TextBlock>
 
                 <Border Background="{StaticResource InputBackgroundBrush}"
@@ -95,6 +141,7 @@
 
                     <Border.Style>
                         <Style TargetType="Border">
+
                             <Setter Property="BorderBrush"
                                     Value="{StaticResource BorderBrush}"/>
 
@@ -105,15 +152,18 @@
                                             Value="{StaticResource AccentBrush}"/>
                                 </Trigger>
                             </Style.Triggers>
+
                         </Style>
                     </Border.Style>
 
                     <StackPanel>
-                        <ScrollViewer MaxHeight="90"
+
+                        <ScrollViewer MaxHeight="156"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
 
                             <ItemsControl ItemsSource="{Binding Attachments}">
+
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel/>
@@ -122,23 +172,34 @@
 
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+
                                         <Border Background="#20FFFFFF"
                                                 CornerRadius="8"
                                                 Margin="0,0,6,6">
 
                                             <StackPanel Orientation="Horizontal">
-                                                <Button Style="{StaticResource BaseButtonStyle}"
-                                                        Background="Transparent"
-                                                        Padding="8,4"
-                                                        Foreground="{StaticResource AccentBrush}"
-                                                        Command="{Binding DataContext.OpenAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip="{Binding FileName}">
 
-                                                    <TextBlock Text="{Binding FileName}"
-                                                               MaxWidth="190"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                </Button>
+                                                <ContentControl Content="{Binding}"
+                                                                Focusable="False">
+
+                                                    <ContentControl.Style>
+                                                        <Style TargetType="ContentControl">
+
+                                                            <Setter Property="ContentTemplate"
+                                                                    Value="{StaticResource FileDraft}"/>
+
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsImage}"
+                                                                             Value="True">
+                                                                    <Setter Property="ContentTemplate"
+                                                                            Value="{StaticResource ImageDraft}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+
+                                                        </Style>
+                                                    </ContentControl.Style>
+
+                                                </ContentControl>
 
                                                 <Button Content="×"
                                                         Padding="7,2"
@@ -149,14 +210,20 @@
                                                         ToolTip="Убрать файл"
                                                         Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"/>
+
                                             </StackPanel>
+
                                         </Border>
+
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
+
                             </ItemsControl>
+
                         </ScrollViewer>
 
                         <Grid MinHeight="52">
+
                             <avalon:TextEditor x:Name="Editor"
                                                VerticalAlignment="Center"
                                                MaxHeight="185"
@@ -177,8 +244,11 @@
                                        IsHitTestVisible="False"
                                        FontSize="16"
                                        Foreground="{StaticResource TextSecondaryBrush}"/>
+
                         </Grid>
+
                     </StackPanel>
+
                 </Border>
 
                 <DockPanel Margin="0,12,0,0">
@@ -199,6 +269,7 @@
                                     Height="12"
                                     Background="{StaticResource AccentBrush}"
                                     CornerRadius="2"/>
+
                         </Button>
 
                         <Button x:Name="SendButton"
@@ -212,6 +283,7 @@
                                        BasedOn="{StaticResource AccentButtonStyle}">
 
                                     <Style.Triggers>
+
                                         <DataTrigger Binding="{Binding IsGenerating}"
                                                      Value="True">
                                             <Setter Property="Visibility"
@@ -223,7 +295,9 @@
                                             <Setter Property="Opacity"
                                                     Value="0.5"/>
                                         </Trigger>
+
                                     </Style.Triggers>
+
                                 </Style>
                             </Button.Style>
 
@@ -233,7 +307,9 @@
                                   StrokeLineJoin="Round"
                                   StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round"/>
+
                         </Button>
+
                     </Grid>
 
                     <WrapPanel DockPanel.Dock="Right"
@@ -244,9 +320,10 @@
                                 Style="{StaticResource BaseButtonStyle}"
                                 Padding="12,7"
                                 Margin="0,2,10,2"
-                                ToolTip="Прикрепить текстовые файлы">
+                                ToolTip="Добавить текст, PNG или JPEG">
 
                             <StackPanel Orientation="Horizontal">
+
                                 <Path Data="M 17,8 L 9,16 A 5,5 0 0 1 2,9 L 10,1 A 3.5,3.5 0 0 1 15,6 L 7,14 A 2,2 0 0 1 4,11 L 11,4"
                                       Stroke="{StaticResource AccentBrush}"
                                       StrokeThickness="1.6"
@@ -258,7 +335,9 @@
                                 <TextBlock x:Name="AttachLabel"
                                            Text="Добавить файл"
                                            VerticalAlignment="Center"/>
+
                             </StackPanel>
+
                         </Button>
 
                         <ToggleButton Style="{StaticResource SearchToggleStyle}"
@@ -268,6 +347,7 @@
                                       Visibility="{Binding IsWebSearchSupported, Converter={StaticResource BoolToVisibility}}">
 
                             <StackPanel Orientation="Horizontal">
+
                                 <TextBlock Text="🌐 "
                                            FontSize="14"
                                            VerticalAlignment="Center"/>
@@ -275,8 +355,11 @@
                                 <TextBlock Text="Поиск в интернете"
                                            FontSize="13"
                                            VerticalAlignment="Center"/>
+
                             </StackPanel>
+
                         </ToggleButton>
+
                     </WrapPanel>
 
                     <StackPanel Margin="0,0,10,0"
@@ -287,9 +370,13 @@
                                    ToolTip="{Binding CurrentModelDisplay}"
                                    TextTrimming="CharacterEllipsis">
 
-                            <Run Text="🔒 "/><Run Text="{Binding CurrentModelDisplay, Mode=OneWay}"/>
+                            <Run Text="🔒 "/>
+                            <Run Text="{Binding CurrentModelDisplay, Mode=OneWay}"/>
+
                         </TextBlock>
+
                     </StackPanel>
+
                 </DockPanel>
 
                 <Button x:Name="ExpandButton"
@@ -301,6 +388,7 @@
                         HorizontalAlignment="Left"
                         Foreground="{StaticResource NeonCyanBrush}"
                         Click="OnExpand"/>
+
             </StackPanel>
 
             <Border x:Name="DropOverlay"
@@ -314,7 +402,11 @@
                            Foreground="{StaticResource AccentBrush}"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"/>
+
             </Border>
+
         </Grid>
+
     </Border>
+
 </UserControl>

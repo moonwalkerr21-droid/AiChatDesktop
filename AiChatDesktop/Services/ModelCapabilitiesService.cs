@@ -3,80 +3,67 @@ using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 using System.IO;
+using System.IO.Enumeration;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Реализует <see cref="IModelCapabilitiesService"/>.
+/// Определяет возможности моделей на основании конфигурации.
 /// </summary>
-public class ModelCapabilitiesService : IModelCapabilitiesService
+public sealed class ModelCapabilitiesService : IModelCapabilitiesService
 {
-	private const string CapabilitiesFileName = "model-capabilities.json";
-	private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
+	#region Data
+	private readonly ModelCapabilities _rules;
+	#endregion
 
-	private static readonly JsonSerializerOptions SerializerOptions = new()
-	{
-		ReadCommentHandling = JsonCommentHandling.Skip,
-		AllowTrailingCommas = true,
-		PropertyNameCaseInsensitive = true
-	};
-
-	private readonly ILogger<ModelCapabilitiesService> _logger;
-	private readonly IReadOnlyList<Regex> _anthropicWebSearchRegexes;
-	private readonly IReadOnlyList<Regex> _openAiResponsesWebSearchRegexes;
-	private readonly IReadOnlyList<Regex> _openAiChatCompletionsWebSearchRegexes;
-
+	#region .ctor
 	/// <summary>
-	/// Инициализирует экземпляр типа <see cref="ModelCapabilitiesService"/>.
+	/// Инициализирует сервис возможностей моделей.
 	/// </summary>
-	/// <param name="logger">Логгер.</param>
-	public ModelCapabilitiesService(ILogger<ModelCapabilitiesService> logger)
+	public ModelCapabilitiesService(
+		ILogger<ModelCapabilitiesService> logger)
 	{
-		_logger = logger;
+		var path = Path.Combine(
+			AppContext.BaseDirectory,
+			"model-capabilities.json");
 
-		var capabilities = LoadCapabilities();
-		_anthropicWebSearchRegexes = BuildRegexes(capabilities.AnthropicWebSearchPatterns);
-		_openAiResponsesWebSearchRegexes = BuildRegexes(capabilities.OpenAiResponsesWebSearchPatterns);
-		_openAiChatCompletionsWebSearchRegexes = BuildRegexes(capabilities.OpenAiChatCompletionsWebSearchPatterns);
-	}
-
-	/// <inheritdoc />
-	public bool SupportsWebSearch(string? modelId)
-	{
-		if (string.IsNullOrWhiteSpace(modelId))
+		try
 		{
-			return false;
+			var options = new JsonSerializerOptions(
+				JsonSerializerDefaults.Web)
+			{
+				AllowTrailingCommas = true,
+				ReadCommentHandling = JsonCommentHandling.Skip
+			};
+
+			_rules = JsonSerializer.Deserialize<ModelCapabilities>(
+				File.ReadAllText(path),
+				options) ?? new();
+		}
+		catch (Exception ex) when (
+			ex is IOException
+				or UnauthorizedAccessException
+				or JsonException)
+		{
+			logger.LogWarning(
+				ex,
+				"Не удалось прочитать {Path}. Vision отключён.",
+				path);
+
+			_rules = new();
 		}
 
-		return MatchesAny(_anthropicWebSearchRegexes, modelId)
-			|| MatchesAny(_openAiResponsesWebSearchRegexes, modelId)
-			|| MatchesAny(_openAiChatCompletionsWebSearchRegexes, modelId);
+		_rules.ApplyDefaults();
 	}
+	#endregion
 
+	#region Public
 	/// <inheritdoc />
-	public bool SupportsWebSearch(string? modelId, ProviderType provider, ApiSourceType apiSource)
-	{
-		if (string.IsNullOrWhiteSpace(modelId))
-		{
-			return false;
-		}
-
-		IReadOnlyList<Regex> patterns = provider switch
-		{
-			ProviderType.Anthropic => _anthropicWebSearchRegexes,
-			ProviderType.OpenAiCompatible when apiSource == ApiSourceType.ProxyApi
-				=> _openAiResponsesWebSearchRegexes,
-			ProviderType.OpenAiCompatible => _openAiChatCompletionsWebSearchRegexes,
-			_ => Array.Empty<Regex>()
-		};
-
-		return MatchesAny(patterns, modelId);
-	}
-
-	/// <inheritdoc />
-	public bool IsAnthropicModel(string? modelId)
+	public bool SupportsVision(
+		string? modelId,
+		ProviderType provider,
+		ApiSourceType apiSource)
 	{
 		if (string.IsNullOrWhiteSpace(modelId))
 		{
@@ -84,188 +71,114 @@ public class ModelCapabilitiesService : IModelCapabilitiesService
 		}
 
 		var id = modelId.Trim();
-		return id.Contains("claude", StringComparison.OrdinalIgnoreCase)
-			|| id.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase);
-	}
 
-	private ModelCapabilities LoadCapabilities()
-	{
-		var path = Path.Combine(AppContext.BaseDirectory, CapabilitiesFileName);
-		if (!File.Exists(path))
+		if (apiSource == ApiSourceType.ProxyApi
+			&& !id.Contains('/'))
 		{
-			_logger.LogInformation(
-				"Файл {File} не найден рядом с приложением. Используются правила по умолчанию.",
-				CapabilitiesFileName);
-			return ModelCapabilities.CreateDefault();
+			id = (provider == ProviderType.Anthropic
+				? "anthropic/"
+				: "openai/") + id;
 		}
 
-		try
+		var patterns = (apiSource, provider) switch
 		{
-			var json = File.ReadAllText(path);
-			var parsed = JsonSerializer.Deserialize<ModelCapabilities>(json, SerializerOptions);
+			(ApiSourceType.ProxyApi, ProviderType.Anthropic) =>
+				_rules.ProxyAnthropicVisionPatterns,
 
-			if (parsed is null)
-			{
-				_logger.LogWarning("Файл {File} пуст. Используются правила по умолчанию.", CapabilitiesFileName);
-				return ModelCapabilities.CreateDefault();
-			}
+			(ApiSourceType.ProxyApi, ProviderType.OpenAiCompatible) =>
+				_rules.ProxyOpenAiVisionPatterns,
 
-			if (!parsed.HasNewSchema)
-			{
-				var migrated = MigrateLegacyPatterns(parsed.LegacyWebSearchPatterns);
-				if (migrated.HasAnyProviderPatterns)
-				{
-					_logger.LogInformation(
-						"Старые правила webSearchPatterns из {File} автоматически распределены по API-маршрутам.",
-						CapabilitiesFileName);
-					return migrated;
-				}
+			(ApiSourceType.CustomApi, ProviderType.Anthropic) =>
+				_rules.CustomAnthropicVisionPatterns,
 
-				if ((parsed.LegacyWebSearchPatterns?.Count ?? 0) > 0)
-				{
-					_logger.LogWarning(
-						"В {File} не найдено распознаваемых legacy-правил веб-поиска. Используются правила по умолчанию.",
-						CapabilitiesFileName);
-				}
-				else
-				{
-					_logger.LogInformation(
-						"В {File} не задана схема возможностей. Используются правила по умолчанию.",
-						CapabilitiesFileName);
-				}
+			(ApiSourceType.CustomApi, ProviderType.OpenAiCompatible) =>
+				_rules.CustomOpenAiVisionPatterns,
 
-				return ModelCapabilities.CreateDefault();
-			}
-
-			if ((parsed.LegacyWebSearchPatterns?.Count ?? 0) > 0)
-			{
-				_logger.LogWarning(
-					"Поле webSearchPatterns в {File} больше не используется. " +
-					"Задайте правила отдельно для каждого API-маршрута.",
-					CapabilitiesFileName);
-			}
-
-			return parsed;
-		}
-		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-		{
-			_logger.LogError(
-				ex,
-				"Не удалось прочитать {File}. Используются правила по умолчанию.",
-				CapabilitiesFileName);
-			return ModelCapabilities.CreateDefault();
-		}
-	}
-
-	private ModelCapabilities MigrateLegacyPatterns(IEnumerable<string>? legacyPatterns)
-	{
-		var migrated = new ModelCapabilities
-		{
-			AnthropicWebSearchPatterns = new List<string>(),
-			OpenAiResponsesWebSearchPatterns = new List<string>(),
-			OpenAiChatCompletionsWebSearchPatterns = new List<string>()
+			_ => null
 		};
-		if (legacyPatterns is null)
-		{
-			return migrated;
-		}
 
-		foreach (var rawPattern in legacyPatterns)
-		{
-			if (string.IsNullOrWhiteSpace(rawPattern))
-			{
-				continue;
-			}
-
-			var pattern = rawPattern.Trim();
-			if (pattern.StartsWith("claude", StringComparison.OrdinalIgnoreCase)
-				|| pattern.StartsWith("anthropic/", StringComparison.OrdinalIgnoreCase))
-			{
-				migrated.AnthropicWebSearchPatterns!.Add(pattern);
-			}
-			else if (pattern.StartsWith("gpt", StringComparison.OrdinalIgnoreCase)
-					 || pattern.StartsWith("openai/", StringComparison.OrdinalIgnoreCase))
-			{
-				migrated.OpenAiResponsesWebSearchPatterns!.Add(pattern);
-			}
-			else if (pattern.StartsWith("deepseek", StringComparison.OrdinalIgnoreCase))
-			{
-				migrated.OpenAiChatCompletionsWebSearchPatterns!.Add(pattern);
-			}
-			else
-			{
-				_logger.LogWarning(
-					"Не удалось безопасно перенести старый шаблон модели {Pattern}; он пропущен.",
-					pattern);
-			}
-		}
-
-		return migrated;
+		return Matches(patterns, id);
 	}
 
-	private IReadOnlyList<Regex> BuildRegexes(IEnumerable<string>? patterns)
+	/// <inheritdoc />
+	public bool SupportsWebSearch(string? modelId)
 	{
-		var result = new List<Regex>();
-		if (patterns is null)
-		{
-			return result;
-		}
-
-		foreach (var pattern in patterns)
-		{
-			if (string.IsNullOrWhiteSpace(pattern))
-			{
-				continue;
-			}
-
-			try
-			{
-				var escaped = Regex.Escape(pattern.Trim()).Replace("\\*", ".*");
-				result.Add(new Regex(
-					"^" + escaped + "$",
-					RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
-					RegexTimeout));
-			}
-			catch (ArgumentException ex)
-			{
-				_logger.LogWarning(ex, "Пропущен некорректный шаблон модели: {Pattern}", pattern);
-			}
-		}
-
-		return result;
+		return SupportsWebSearch(
+				   modelId,
+				   ProviderType.Anthropic,
+				   ApiSourceType.ProxyApi)
+			   || SupportsWebSearch(
+				   modelId,
+				   ProviderType.OpenAiCompatible,
+				   ApiSourceType.ProxyApi)
+			   || SupportsWebSearch(
+				   modelId,
+				   ProviderType.OpenAiCompatible,
+				   ApiSourceType.CustomApi);
 	}
 
-	private static bool MatchesAny(IEnumerable<Regex> regexes, string modelId)
+	/// <inheritdoc />
+	public bool SupportsWebSearch(
+		string? modelId,
+		ProviderType provider,
+		ApiSourceType apiSource)
 	{
-		foreach (var candidate in GetIdCandidates(modelId))
+		if (string.IsNullOrWhiteSpace(modelId))
 		{
-			foreach (var regex in regexes)
-			{
-				try
-				{
-					if (regex.IsMatch(candidate))
-					{
-						return true;
-					}
-				}
-				catch (RegexMatchTimeoutException) {}
-			}
+			return false;
 		}
 
-		return false;
+		var patterns = provider switch
+		{
+			ProviderType.Anthropic =>
+				_rules.AnthropicWebSearchPatterns,
+
+			ProviderType.OpenAiCompatible
+				when apiSource == ApiSourceType.ProxyApi =>
+				_rules.OpenAiResponsesWebSearchPatterns,
+
+			ProviderType.OpenAiCompatible =>
+				_rules.OpenAiChatCompletionsWebSearchPatterns,
+
+			_ => null
+		};
+
+		var id = modelId.Trim();
+
+		var slash = id.LastIndexOf('/');
+
+		return Matches(patterns, id)
+			   || (slash >= 0
+				   && Matches(patterns, id[(slash + 1)..]));
 	}
 
-	private static IReadOnlyList<string> GetIdCandidates(string modelId)
+	/// <inheritdoc />
+	public bool IsAnthropicModel(string? modelId)
 	{
-		var normalized = modelId.Trim();
-		var candidates = new List<string> { normalized };
-
-		var slashIndex = normalized.LastIndexOf('/');
-		if (slashIndex >= 0 && slashIndex < normalized.Length - 1)
-		{
-			candidates.Add(normalized[(slashIndex + 1)..]);
-		}
-
-		return candidates;
+		return !string.IsNullOrWhiteSpace(modelId)
+			   && (modelId.Contains(
+					   "claude",
+					   StringComparison.OrdinalIgnoreCase)
+				   || modelId.Trim().StartsWith(
+					   "anthropic/",
+					   StringComparison.OrdinalIgnoreCase));
 	}
+	#endregion
+
+	#region Private
+	/// <summary>
+	/// Проверяет соответствие идентификатора модели заданным маскам.
+	/// </summary>
+	private static bool Matches(
+		string[]? patterns,
+		string id)
+	{
+		return patterns?.Any(pattern =>
+			!string.IsNullOrWhiteSpace(pattern)
+			&& FileSystemName.MatchesSimpleExpression(
+				pattern.Trim(),
+				id,
+				ignoreCase: true)) == true;
+	}
+	#endregion
 }

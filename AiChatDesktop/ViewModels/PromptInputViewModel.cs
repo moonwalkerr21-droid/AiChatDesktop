@@ -1,24 +1,29 @@
-﻿using System.Collections.ObjectModel;
-using System.Text;
-using AiChatDesktop.Models;
+﻿using AiChatDesktop.Models;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace AiChatDesktop.ViewModels;
 
 /// <summary>
-/// ViewModel поля ввода.
+/// ViewModel поля ввода сообщения.
 /// </summary>
 public partial class PromptInputViewModel : ObservableObject
 {
-	private const int MaxAttachmentCount = 10;
-	private const long MaxSingleAttachmentSizeBytes = 5L * 1024 * 1024;
-	private const long MaxTotalAttachmentSizeBytes = 20L * 1024 * 1024;
+	#region Data
+	private readonly IModelCapabilitiesService _capabilities;
+	private readonly ISettingsService _settings;
 
-	private readonly IModelCapabilitiesService _modelCapabilities;
-	private readonly ISettingsService _settingsService;
+	private readonly ConditionalWeakTable<
+		Chat,
+		ObservableCollection<Attachment>> _drafts = new();
+
+	[ObservableProperty]
+	private ObservableCollection<Attachment> _attachments = new();
 
 	[ObservableProperty]
 	private string _promptText = string.Empty;
@@ -37,53 +42,70 @@ public partial class PromptInputViewModel : ObservableObject
 
 	[ObservableProperty]
 	private bool _isWebSearchEnabled;
+	#endregion
 
-	/// <summary>
-	/// Коллекция прикреплённых файлов.
-	/// </summary>
-	public ObservableCollection<Attachment> Attachments { get; } = new();
-
+	#region Events
 	public event EventHandler? SendRequested;
+
 	public event EventHandler? CancelRequested;
+	#endregion
 
-	public PromptInputViewModel(
-		IModelCapabilitiesService modelCapabilities,
-		ISettingsService settingsService)
-	{
-		_modelCapabilities = modelCapabilities;
-		_settingsService = settingsService;
-	}
-
+	#region .ctor
 	/// <summary>
-	/// Совместимый вызов для мест, где провайдер не передаётся явно.
+	/// Инициализирует ViewModel поля ввода.
+	/// </summary>
+	public PromptInputViewModel(
+		IModelCapabilitiesService capabilities,
+		ISettingsService settings,
+		SidebarViewModel sidebar)
+	{
+		_capabilities = capabilities;
+		_settings = settings;
+
+		sidebar.ChatSelected += OnChatSelected;
+
+		OnChatSelected(
+			sidebar,
+			sidebar.SelectedChat);
+	}
+	#endregion
+
+	#region Public
+	/// <summary>
+	/// Устанавливает текущую модель.
 	/// </summary>
 	public void SetCurrentModel(string? modelId)
 	{
-		var settings = _settingsService.Load();
-		var provider = settings.ApiSource == ApiSourceType.CustomApi
-			? settings.CustomApiFormat
-			: (_modelCapabilities.IsAnthropicModel(modelId)
-				? ProviderType.Anthropic
-				: ProviderType.OpenAiCompatible);
+		var config = _settings.Load();
 
-		SetCurrentModel(modelId, provider, settings.ApiSource);
+		var provider = config.ApiSource == ApiSourceType.CustomApi
+			? config.CustomApiFormat
+			: _capabilities.IsAnthropicModel(modelId)
+				? ProviderType.Anthropic
+				: ProviderType.OpenAiCompatible;
+
+		SetCurrentModel(
+			modelId,
+			provider,
+			config.ApiSource);
 	}
 
 	/// <summary>
-	/// Устанавливает модель текущего чата и определяет поддержку веб-поиска.
+	/// Устанавливает модель и определяет доступные возможности.
 	/// </summary>
-	public void SetCurrentModel(string? modelId, ProviderType provider, ApiSourceType apiSource)
+	public void SetCurrentModel(
+		string? modelId,
+		ProviderType provider,
+		ApiSourceType apiSource)
 	{
-		if (string.IsNullOrWhiteSpace(modelId))
-		{
-			CurrentModelDisplay = "Модель не задана";
-			IsWebSearchSupported = false;
-			IsWebSearchEnabled = false;
-			return;
-		}
+		CurrentModelDisplay = string.IsNullOrWhiteSpace(modelId)
+			? "Модель не задана"
+			: modelId;
 
-		CurrentModelDisplay = modelId;
-		IsWebSearchSupported = _modelCapabilities.SupportsWebSearch(modelId, provider, apiSource);
+		IsWebSearchSupported = _capabilities.SupportsWebSearch(
+			modelId,
+			provider,
+			apiSource);
 
 		if (!IsWebSearchSupported)
 		{
@@ -91,70 +113,97 @@ public partial class PromptInputViewModel : ObservableObject
 		}
 	}
 
-	public IReadOnlyList<Attachment> GetAttachments() => Attachments.ToList();
+	/// <summary>
+	/// Проверяет поддержку изображений выбранной моделью.
+	/// </summary>
+	public void CheckVision(Chat chat)
+	{
+		var config = _settings.Load();
+
+		if (config.ApiSource == ApiSourceType.CustomApi
+			&& config.CustomApiFormat != chat.Provider)
+		{
+			throw new InvalidOperationException(
+				"Формат своего API не совпадает с форматом чата.");
+		}
+
+		if (!_capabilities.SupportsVision(
+				chat.ModelId,
+				chat.Provider,
+				config.ApiSource))
+		{
+			throw new InvalidOperationException(
+				$"Для модели «{chat.ModelId}» не настроен Vision.");
+		}
+	}
 
 	/// <summary>
-	/// Проверяет ограничения коллекции и добавляет файл.
+	/// Возвращает список прикреплённых файлов.
+	/// </summary>
+	public IReadOnlyList<Attachment> GetAttachments()
+	{
+		return Attachments.ToList();
+	}
+
+	/// <summary>
+	/// Проверяет ограничения и добавляет вложение.
 	/// </summary>
 	public bool TryAddAttachment(Attachment? attachment)
 	{
-		if (attachment is null)
+		if (attachment == null)
 		{
 			return false;
 		}
 
-		if (Attachments.Count >= MaxAttachmentCount)
+		static long Size(Attachment item)
 		{
-			ValidationError = $"Можно прикрепить не более {MaxAttachmentCount} файлов к одному сообщению.";
-			return false;
+			return item.SizeBytes > 0
+				? item.SizeBytes
+				: Encoding.UTF8.GetByteCount(
+					item.Content ?? string.Empty);
 		}
 
-		var attachmentSize = GetAttachmentSize(attachment);
-		if (attachmentSize > MaxSingleAttachmentSizeBytes)
-		{
-			ValidationError = "Размер одного вложения не должен превышать 5 МБ.";
-			return false;
-		}
+		ValidationError = Attachments.Count >= 10
+			? "Можно прикрепить не более 10 файлов."
+			: Size(attachment) > 5L * 1024 * 1024
+				? "Размер одного вложения превышает 5 МБ."
+				: Attachments.Sum(Size) + Size(attachment)
+				  > 20L * 1024 * 1024
+					? "Общий размер вложений превышает 20 МБ."
+					: null;
 
-		var currentTotalSize = Attachments.Sum(GetAttachmentSize);
-		if (currentTotalSize + attachmentSize > MaxTotalAttachmentSizeBytes)
+		if (ValidationError != null)
 		{
-			ValidationError = "Общий размер вложений не должен превышать 20 МБ.";
 			return false;
 		}
 
 		Attachments.Add(attachment);
-		ValidationError = null;
+
 		return true;
 	}
 
 	/// <summary>
-	/// Позволяет code-behind показать пользователю причину, по которой файл невозможно прикрепить или прочитать.
+	/// Очищает поле ввода и прикреплённые файлы.
 	/// </summary>
-	public void ReportAttachmentError(string message)
-	{
-		ValidationError = message;
-	}
-
-	private static long GetAttachmentSize(Attachment attachment)
-	{
-		if (attachment.SizeBytes > 0)
-		{
-			return attachment.SizeBytes;
-		}
-
-		return Encoding.UTF8.GetByteCount(attachment.Content ?? string.Empty);
-	}
-
 	public void ClearInput()
 	{
 		PromptText = string.Empty;
+
 		Attachments.Clear();
+
 		ValidationError = null;
 	}
 
-	public void SetGenerating(bool value) => IsGenerating = value;
+	/// <summary>
+	/// Устанавливает состояние генерации ответа.
+	/// </summary>
+	public void SetGenerating(bool value)
+	{
+		IsGenerating = value;
+	}
+	#endregion
 
+	#region Commands
 	[RelayCommand]
 	private void Send()
 	{
@@ -163,31 +212,50 @@ public partial class PromptInputViewModel : ObservableObject
 			return;
 		}
 
-		if (string.IsNullOrWhiteSpace(PromptText) && Attachments.Count == 0)
+		if (string.IsNullOrWhiteSpace(PromptText)
+			&& Attachments.Count == 0)
 		{
-			ValidationError = "Введите текст запроса или прикрепите файл.";
+			ValidationError =
+				"Введите текст запроса или прикрепите файл.";
+
 			return;
 		}
 
 		ValidationError = null;
+
 		SendRequested?.Invoke(this, EventArgs.Empty);
 	}
 
 	[RelayCommand]
-	private void Cancel() => CancelRequested?.Invoke(this, EventArgs.Empty);
-
-	[RelayCommand]
-	private void AttachFile(Attachment? attachment)
+	private void Cancel()
 	{
-		TryAddAttachment(attachment);
+		CancelRequested?.Invoke(this, EventArgs.Empty);
 	}
 
 	[RelayCommand]
 	private void RemoveAttachment(Attachment? attachment)
 	{
-		if (attachment is not null && Attachments.Remove(attachment))
+		if (attachment != null
+			&& Attachments.Remove(attachment))
 		{
 			ValidationError = null;
 		}
 	}
+	#endregion
+
+	#region Private
+	/// <summary>
+	/// Переключает коллекцию вложений при выборе другого чата.
+	/// </summary>
+	private void OnChatSelected(
+		object? sender,
+		Chat? chat)
+	{
+		Attachments = chat == null
+			? new()
+			: _drafts.GetOrCreateValue(chat);
+
+		ValidationError = null;
+	}
+	#endregion
 }

@@ -5,11 +5,22 @@
              xmlns:controls="clr-namespace:AiChatDesktop.Views.Controls">
 
     <UserControl.Resources>
-        <Style x:Key="ReasoningToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Content" Value="Показать размышления"/>
-            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
-            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+
+        <Style x:Key="ReasoningToggleStyle"
+               TargetType="ToggleButton">
+
+            <Setter Property="Content"
+                    Value="Показать размышления"/>
+
+            <Setter Property="AutomationProperties.Name"
+                    Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+
+            <Setter Property="ToolTip"
+                    Value="{Binding Content, RelativeSource={RelativeSource Self}}"/>
+
+            <Setter Property="Foreground"
+                    Value="{StaticResource TextPrimaryBrush}"/>
+
             <Setter Property="Background" Value="#13232B"/>
             <Setter Property="BorderBrush" Value="#32616B"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -18,292 +29,487 @@
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="MinHeight" Value="36"/>
             <Setter Property="Cursor" Value="Hand"/>
+
             <Setter Property="Template">
                 <Setter.Value>
+
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Frame" CornerRadius="9"
+
+                        <Border x:Name="Frame"
+                                CornerRadius="9"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 Padding="{TemplateBinding Padding}">
+
                             <Grid>
+
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+
                                 <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
                                            VerticalAlignment="Center"
                                            TextWrapping="Wrap"/>
-                                <Path x:Name="Arrow" Grid.Column="1" Margin="12,0,0,0"
+
+                                <Path x:Name="Arrow"
+                                      Grid.Column="1"
+                                      Margin="12,0,0,0"
                                       Data="M 1,1 L 6,6 L 11,1"
-                                      Stroke="{StaticResource NeonCyanBrush}" StrokeThickness="2"
-                                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Stroke="{StaticResource NeonCyanBrush}"
+                                      StrokeThickness="2"
+                                      StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
                                       VerticalAlignment="Center"/>
+
                             </Grid>
+
                         </Border>
+
                         <ControlTemplate.Triggers>
+
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Arrow" Property="Data" Value="M 1,6 L 6,1 L 11,6"/>
+                                <Setter TargetName="Arrow"
+                                        Property="Data"
+                                        Value="M 1,6 L 6,1 L 11,6"/>
                             </Trigger>
+
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Frame" Property="Background" Value="#1B3942"/>
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                                <Setter TargetName="Frame"
+                                        Property="Background"
+                                        Value="#1B3942"/>
+                                <Setter TargetName="Frame"
+                                        Property="BorderBrush"
+                                        Value="{StaticResource NeonCyanBrush}"/>
                             </Trigger>
+
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource NeonCyanBrush}"/>
+                                <Setter TargetName="Frame"
+                                        Property="BorderBrush"
+                                        Value="{StaticResource NeonCyanBrush}"/>
                             </Trigger>
+
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Frame" Property="Background" Value="#24505B"/>
+                                <Setter TargetName="Frame"
+                                        Property="Background"
+                                        Value="#24505B"/>
                             </Trigger>
+
                         </ControlTemplate.Triggers>
+
                     </ControlTemplate>
+
                 </Setter.Value>
             </Setter>
+
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Content" Value="Скрыть размышления"/>
+                    <Setter Property="Content"
+                            Value="Скрыть размышления"/>
                 </Trigger>
             </Style.Triggers>
+
         </Style>
 
         <DataTemplate x:Key="ReasoningContentTemplate">
-            <Border Background="{StaticResource SidebarBackgroundBrush}" CornerRadius="8"
-                    BorderBrush="#32616B" BorderThickness="1" Padding="12" Margin="0,6,0,0">
-                <controls:MarkdownViewControl Markdown="{Binding ReasoningText}" IsUser="False"/>
+
+            <Border Background="{StaticResource SidebarBackgroundBrush}"
+                    CornerRadius="8"
+                    BorderBrush="#32616B"
+                    BorderThickness="1"
+                    Padding="12"
+                    Margin="0,6,0,0">
+
+                <controls:MarkdownViewControl Markdown="{Binding ReasoningText}"
+                                              IsUser="False"/>
+
             </Border>
+
         </DataTemplate>
+
+        <DataTemplate x:Key="HistoryPhoto">
+
+            <controls:ImageTile Width="164"
+                                Height="112"
+                                Padding="0"
+                                Margin="0,0,8,6"
+                                ToolTip="{Binding FileName}"
+                                AutomationProperties.Name="{Binding FileName}"
+                                Style="{StaticResource BaseButtonStyle}"/>
+
+        </DataTemplate>
+
+        <DataTemplate x:Key="HistoryFile">
+
+            <Border BorderBrush="{StaticResource NeonCyanBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Margin="0,0,8,4">
+
+                <Button Style="{StaticResource BaseButtonStyle}"
+                        Padding="8,4"
+                        ToolTip="Сохранить файл"
+                        Foreground="{StaticResource NeonCyanBrush}"
+                        CommandParameter="{Binding}"
+                        Command="{Binding DataContext.SaveAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+
+                    <TextBlock FontSize="14">
+                        <Run Text="⬇ "/>
+                        <Run Text="{Binding FileName, Mode=OneWay}"/>
+                    </TextBlock>
+
+                </Button>
+
+            </Border>
+
+        </DataTemplate>
+
+        <DataTemplate x:Key="Part">
+
+            <Grid>
+
+                <controls:MarkdownViewControl x:Name="TextPart"
+                                              Markdown="{Binding Content}"
+                                              IsUser="{Binding IsUser}"/>
+
+                <Border x:Name="CodeBlock"
+                        Background="#1a1c20"
+                        CornerRadius="8"
+                        BorderBrush="#333"
+                        BorderThickness="1"
+                        Margin="0,6"
+                        Visibility="Collapsed">
+
+                    <DockPanel>
+
+                        <Border DockPanel.Dock="Top"
+                                Background="#2d2d2d"
+                                CornerRadius="8,8,0,0"
+                                Padding="12,6">
+
+                            <Grid>
+
+                                <TextBlock Text="{Binding Language}"
+                                           Foreground="#aaa"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"/>
+
+                                <Button Content="Копировать"
+                                        HorizontalAlignment="Right"
+                                        Style="{StaticResource BaseButtonStyle}"
+                                        Padding="8,2"
+                                        FontSize="11"
+                                        CommandParameter="{Binding Content}"
+                                        Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+
+                            </Grid>
+
+                        </Border>
+
+                        <controls:CodeBlockViewControl Code="{Binding Content}"
+                                                       Language="{Binding Language}"
+                                                       Margin="12"/>
+
+                    </DockPanel>
+
+                </Border>
+
+            </Grid>
+
+            <DataTemplate.Triggers>
+
+                <DataTrigger Binding="{Binding IsCode}" Value="True">
+                    <Setter TargetName="TextPart"
+                            Property="Visibility"
+                            Value="Collapsed"/>
+                    <Setter TargetName="CodeBlock"
+                            Property="Visibility"
+                            Value="Visible"/>
+                </DataTrigger>
+
+            </DataTemplate.Triggers>
+
+        </DataTemplate>
+
     </UserControl.Resources>
 
-    <ScrollViewer x:Name="MessageScroll" Background="{StaticResource BackgroundBrush}"
-                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+    <ScrollViewer x:Name="MessageScroll"
+                  Background="{StaticResource BackgroundBrush}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
                   FontFamily="{StaticResource AppFontFamily}"
-                  TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
-        <ItemsControl ItemsSource="{Binding Messages}" Margin="24">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type models:Message}">
-                    <Border x:Name="MessageBorder" Margin="0,8" Padding="16,12" CornerRadius="12"
-                            HorizontalAlignment="Left" UseLayoutRounding="True">
-                        <StackPanel VerticalAlignment="Center">
+                  TextOptions.TextFormattingMode="Ideal"
+                  TextOptions.TextRenderingMode="ClearType">
 
-                            <StackPanel x:Name="ReasoningPanel" Margin="0,0,0,10" Visibility="Collapsed">
-                                <WrapPanel Orientation="Horizontal">
+        <ItemsControl ItemsSource="{Binding Messages}"
+                      Margin="24">
+
+            <ItemsControl.ItemTemplate>
+
+                <DataTemplate DataType="{x:Type models:Message}">
+
+                    <Border x:Name="Bubble"
+                            Margin="0,8"
+                            Padding="16,12"
+                            Background="Transparent"
+                            BorderThickness="0,0,0,1"
+                            BorderBrush="{StaticResource BorderBrush}"
+                            UseLayoutRounding="True">
+
+                        <StackPanel>
+
+                            <StackPanel x:Name="Reasoning"
+                                        Margin="0,0,0,10"
+                                        Visibility="Collapsed">
+
+                                <WrapPanel>
+
                                     <ToggleButton IsChecked="{Binding IsReasoningExpanded, Mode=TwoWay}"
                                                   Style="{StaticResource ReasoningToggleStyle}"/>
-                                    <TextBlock x:Name="ThinkingStatus" Text="Модель думает…"
-                                               Foreground="{StaticResource NeonCyanBrush}" FontSize="13"
-                                               VerticalAlignment="Center" Margin="12,6,0,6"
-                                               Visibility="Collapsed"/>
+
+                                    <TextBlock x:Name="Thinking"
+                                               Text="Модель думает…"
+                                               Visibility="Collapsed"
+                                               Foreground="{StaticResource NeonCyanBrush}"
+                                               FontSize="13"
+                                               VerticalAlignment="Center"
+                                               Margin="12,6,0,6"/>
+
                                 </WrapPanel>
-                                <ContentControl HorizontalContentAlignment="Stretch" Focusable="False">
-                                    <ContentControl.Style>
-                                        <Style TargetType="ContentControl">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsReasoningExpanded}" Value="True">
-                                                    <Setter Property="ContentTemplate" Value="{StaticResource ReasoningContentTemplate}"/>
-                                                    <Setter Property="Content" Value="{Binding}"/>
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ContentControl.Style>
-                                </ContentControl>
+
+                                <ContentControl x:Name="Details"
+                                                HorizontalContentAlignment="Stretch"
+                                                Focusable="False"
+                                                Visibility="Collapsed"/>
+
                             </StackPanel>
 
-                            <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,0,8">
+                            <ItemsControl ItemsSource="{Binding Attachments}"
+                                          Margin="0,0,0,8">
+
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel/>
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
+
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type models:Attachment}">
-                                        <Border Background="{StaticResource InputBackgroundBrush}"
-                                                BorderBrush="{StaticResource NeonCyanBrush}" BorderThickness="1"
-                                                CornerRadius="6" Padding="8,4" Margin="0,0,8,4" Cursor="Hand"
-                                                ToolTip="Нажмите, чтобы скачать">
-                                            <Border.InputBindings>
-                                                <MouseBinding MouseAction="LeftClick"
-                                                              Command="{Binding DataContext.SaveAttachmentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                              CommandParameter="{Binding}"/>
-                                            </Border.InputBindings>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="⬇ " Foreground="{StaticResource NeonCyanBrush}" FontSize="14" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding FileName}" Foreground="{StaticResource NeonCyanBrush}" FontSize="14" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
 
-                            <controls:MarkdownViewControl Markdown="{Binding Text}" IsUser="False">
-                                <controls:MarkdownViewControl.Style>
-                                    <Style TargetType="{x:Type controls:MarkdownViewControl}">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsStreaming}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </controls:MarkdownViewControl.Style>
-                            </controls:MarkdownViewControl>
+                                    <DataTemplate>
 
-                            <ItemsControl ItemsSource="{Binding Parts}">
-                                <ItemsControl.Style>
-                                    <Style TargetType="ItemsControl">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsStreaming}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ItemsControl.Style>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type models:MessagePart}">
-                                        <Grid>
-                                            <controls:MarkdownViewControl x:Name="TextPart"
-                                                                   Markdown="{Binding Content}"
-                                                                   IsUser="{Binding IsUser}"
-                                                                   HorizontalAlignment="Stretch"
-                                                                   VerticalAlignment="Center"/>
+                                        <ContentControl x:Name="File"
+                                                        Content="{Binding}"
+                                                        Focusable="False"
+                                                        ContentTemplate="{StaticResource HistoryFile}"/>
 
-                                            <Border x:Name="CodeBlock" Background="#1a1c20" CornerRadius="8" BorderBrush="#333" BorderThickness="1" Margin="0,6" Visibility="Collapsed">
-                                                <Grid>
-                                                    <Grid.RowDefinitions>
-                                                        <RowDefinition Height="Auto"/>
-                                                        <RowDefinition Height="Auto"/>
-                                                    </Grid.RowDefinitions>
-                                                    <Border Grid.Row="0" Background="#2d2d2d" CornerRadius="8,8,0,0" Padding="12,6">
-                                                        <Grid>
-                                                            <TextBlock Text="{Binding Language}" Foreground="#aaa" FontSize="12" VerticalAlignment="Center"/>
-                                                            <Button Content="Копировать" HorizontalAlignment="Right" Style="{StaticResource BaseButtonStyle}" Padding="8,2" FontSize="11"
-                                                                    Command="{Binding DataContext.CopyCodeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    CommandParameter="{Binding Content}"/>
-                                                        </Grid>
-                                                    </Border>
-                                                    <controls:CodeBlockViewControl Grid.Row="1"
-                                                                            Code="{Binding Content}"
-                                                                            Language="{Binding Language}"
-                                                                            Margin="12"/>
-                                                </Grid>
-                                            </Border>
-                                        </Grid>
                                         <DataTemplate.Triggers>
-                                            <DataTrigger Binding="{Binding IsCode}" Value="True">
-                                                <Setter TargetName="TextPart" Property="Visibility" Value="Collapsed"/>
-                                                <Setter TargetName="CodeBlock" Property="Visibility" Value="Visible"/>
+
+                                            <DataTrigger Binding="{Binding IsImage}"
+                                                         Value="True">
+
+                                                <Setter TargetName="File"
+                                                        Property="ContentTemplate"
+                                                        Value="{StaticResource HistoryPhoto}"/>
+
                                             </DataTrigger>
+
                                         </DataTemplate.Triggers>
+
                                     </DataTemplate>
+
                                 </ItemsControl.ItemTemplate>
+
                             </ItemsControl>
 
-                            <TextBox Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
-                                     TextWrapping="Wrap" AcceptsReturn="True"
-                                     Background="#2b2a27" Foreground="{StaticResource TextPrimaryBrush}"
-                                     BorderThickness="0" Padding="8" MinHeight="40" Margin="0,4,0,0"
-                                     VerticalScrollBarVisibility="Auto" FontSize="16">
-                                <TextBox.Style>
-                                    <Style TargetType="TextBox">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBox.Style>
-                            </TextBox>
+                            <controls:MarkdownViewControl x:Name="Stream"
+                                                          Markdown="{Binding Text}"
+                                                          IsUser="False"
+                                                          Visibility="Collapsed"/>
 
-                            <Grid Margin="0,8,0,0">
-                                <Button Content="✎ Редактировать" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
-                                        Command="{Binding DataContext.StartEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        CommandParameter="{Binding}">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.User}">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
+                            <ItemsControl x:Name="Parts"
+                                          ItemsSource="{Binding Parts}"
+                                          ItemTemplate="{StaticResource Part}"/>
 
-                                <Button Content="Копировать ответ" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
-                                        Command="{Binding DataContext.CopyMessageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.Assistant}">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
+                            <TextBox x:Name="Draft"
+                                     Visibility="Collapsed"
+                                     Text="{Binding EditDraft, UpdateSourceTrigger=PropertyChanged}"
+                                     TextWrapping="Wrap"
+                                     AcceptsReturn="True"
+                                     Background="#2b2a27"
+                                     Foreground="{StaticResource TextPrimaryBrush}"
+                                     BorderThickness="0"
+                                     Padding="8"
+                                     MinHeight="40"
+                                     Margin="0,4"
+                                     VerticalScrollBarVisibility="Auto"
+                                     FontSize="16"/>
 
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <StackPanel.Style>
-                                        <Style TargetType="StackPanel">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsEditing}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </StackPanel.Style>
-                                    <Button Content="Отмена" Padding="8,3" FontSize="12" Margin="0,0,8,0"
-                                            Command="{Binding DataContext.CancelEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        Margin="0,8,0,0">
+
+                                <Button x:Name="Edit"
+                                        Content="✎ Редактировать"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource BaseButtonStyle}"
+                                        Padding="8,3"
+                                        FontSize="12"
+                                        CommandParameter="{Binding}"
+                                        Command="{Binding DataContext.StartEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+
+                                <Button x:Name="Copy"
+                                        Content="Копировать ответ"
+                                        Style="{StaticResource BaseButtonStyle}"
+                                        Padding="8,3"
+                                        FontSize="12"
+                                        CommandParameter="{Binding}"
+                                        Command="{Binding DataContext.CopyMessageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+
+                                <StackPanel x:Name="Actions"
+                                            Orientation="Horizontal"
+                                            Visibility="Collapsed">
+
+                                    <Button Content="Отмена"
+                                            Style="{StaticResource BaseButtonStyle}"
+                                            Margin="0,0,8,0"
+                                            Padding="8,3"
+                                            FontSize="12"
                                             CommandParameter="{Binding}"
-                                            Style="{StaticResource BaseButtonStyle}"/>
-                                    <Button Content="Отправить" Padding="8,3" FontSize="12"
-                                            Command="{Binding DataContext.SubmitEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Command="{Binding DataContext.CancelEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+
+                                    <Button Content="Отправить"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Padding="8,3"
+                                            FontSize="12"
                                             CommandParameter="{Binding}"
-                                            Style="{StaticResource AccentButtonStyle}"/>
+                                            Command="{Binding DataContext.SubmitEditCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+
                                 </StackPanel>
-                            </Grid>
+
+                            </StackPanel>
+
                         </StackPanel>
+
                     </Border>
 
                     <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.User}">
-                            <Setter TargetName="MessageBorder" Property="Background" Value="{StaticResource InputBackgroundBrush}"/>
-                            <Setter TargetName="MessageBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                            <Setter TargetName="MessageBorder" Property="BorderThickness" Value="1"/>
-                            <Setter TargetName="MessageBorder" Property="HorizontalAlignment" Value="Right"/>
+
+                        <DataTrigger Binding="{Binding Role}"
+                                     Value="{x:Static models:MessageRole.User}">
+
+                            <Setter TargetName="Bubble"
+                                    Property="Background"
+                                    Value="{StaticResource InputBackgroundBrush}"/>
+
+                            <Setter TargetName="Bubble"
+                                    Property="BorderBrush"
+                                    Value="{StaticResource AccentBrush}"/>
+
+                            <Setter TargetName="Bubble"
+                                    Property="BorderThickness"
+                                    Value="1"/>
+
+                            <Setter TargetName="Bubble"
+                                    Property="CornerRadius"
+                                    Value="12"/>
+
+                            <Setter TargetName="Bubble"
+                                    Property="HorizontalAlignment"
+                                    Value="Right"/>
+
+                            <Setter TargetName="Edit"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
+                            <Setter TargetName="Copy"
+                                    Property="Visibility"
+                                    Value="Collapsed"/>
+
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding Role}" Value="{x:Static models:MessageRole.Assistant}">
-                            <Setter TargetName="MessageBorder" Property="Background" Value="Transparent"/>
-                            <Setter TargetName="MessageBorder" Property="HorizontalAlignment" Value="Stretch"/>
-                            <Setter TargetName="MessageBorder" Property="BorderThickness" Value="0,0,0,1"/>
-                            <Setter TargetName="MessageBorder" Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-                            <Setter TargetName="MessageBorder" Property="CornerRadius" Value="0"/>
+
+                        <DataTrigger Binding="{Binding HasReasoning}"
+                                     Value="True">
+
+                            <Setter TargetName="Reasoning"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsThinking}" Value="True">
-                            <Setter TargetName="ThinkingStatus" Property="Visibility" Value="Visible"/>
+
+                        <DataTrigger Binding="{Binding IsThinking}"
+                                     Value="True">
+
+                            <Setter TargetName="Thinking"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding HasReasoning}" Value="True">
-                            <Setter TargetName="ReasoningPanel" Property="Visibility" Value="Visible"/>
+
+                        <DataTrigger Binding="{Binding IsReasoningExpanded}"
+                                     Value="True">
+
+                            <Setter TargetName="Details"
+                                    Property="ContentTemplate"
+                                    Value="{StaticResource ReasoningContentTemplate}"/>
+
+                            <Setter TargetName="Details"
+                                    Property="Content"
+                                    Value="{Binding}"/>
+
+                            <Setter TargetName="Details"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
                         </DataTrigger>
+
+                        <DataTrigger Binding="{Binding IsStreaming}"
+                                     Value="True">
+
+                            <Setter TargetName="Stream"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
+                            <Setter TargetName="Parts"
+                                    Property="Visibility"
+                                    Value="Collapsed"/>
+
+                        </DataTrigger>
+
+                        <DataTrigger Binding="{Binding IsEditing}"
+                                     Value="True">
+
+                            <Setter TargetName="Stream"
+                                    Property="Visibility"
+                                    Value="Collapsed"/>
+
+                            <Setter TargetName="Parts"
+                                    Property="Visibility"
+                                    Value="Collapsed"/>
+
+                            <Setter TargetName="Edit"
+                                    Property="Visibility"
+                                    Value="Collapsed"/>
+
+                            <Setter TargetName="Draft"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
+                            <Setter TargetName="Actions"
+                                    Property="Visibility"
+                                    Value="Visible"/>
+
+                        </DataTrigger>
+
                     </DataTemplate.Triggers>
+
                 </DataTemplate>
+
             </ItemsControl.ItemTemplate>
+
         </ItemsControl>
+
     </ScrollViewer>
+
 </UserControl>

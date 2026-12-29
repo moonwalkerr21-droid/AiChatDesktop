@@ -3,74 +3,114 @@
 namespace AiChatDesktop.Models;
 
 /// <summary>
-/// Описания возможностей моделей.
+/// Конфигурация возможностей моделей.
 /// </summary>
-public class ModelCapabilities
+public sealed class ModelCapabilities
 {
-	[JsonPropertyName("anthropicWebSearchPatterns")]
-	public List<string>? AnthropicWebSearchPatterns 
-	{ 
-		get; 
-		set; 
+	#region Properties
+	public string[]? AnthropicWebSearchPatterns
+	{
+		get;
+		set;
 	}
 
-	[JsonPropertyName("openAiResponsesWebSearchPatterns")]
-	public List<string>? OpenAiResponsesWebSearchPatterns 
-	{ 
-		get; 
-		set; 
+	public string[]? OpenAiResponsesWebSearchPatterns
+	{
+		get;
+		set;
 	}
 
-	[JsonPropertyName("openAiChatCompletionsWebSearchPatterns")]
-	public List<string>? OpenAiChatCompletionsWebSearchPatterns 
-	{ 
-		get; 
-		set; 
+	public string[]? OpenAiChatCompletionsWebSearchPatterns
+	{
+		get;
+		set;
+	}
+
+	public string[]? ProxyOpenAiVisionPatterns
+	{
+		get;
+		set;
+	}
+
+	public string[]? ProxyAnthropicVisionPatterns
+	{
+		get;
+		set;
+	}
+
+	public string[]? CustomOpenAiVisionPatterns
+	{
+		get;
+		set;
+	}
+
+	public string[]? CustomAnthropicVisionPatterns
+	{
+		get;
+		set;
 	}
 
 	/// <summary>
-	/// Старое общее поле оставлено только для обнаружения устаревшей конфигурации.
+	/// Устаревший формат конфигурации веб-поиска.
 	/// </summary>
 	[JsonPropertyName("webSearchPatterns")]
-	public List<string>? LegacyWebSearchPatterns 
-	{ 
-		get; 
-		set; 
-	}
-
-	/// <summary>
-	/// Набор значений по умолчанию для актуальной схемы.
-	/// </summary>
-	public static ModelCapabilities CreateDefault()
+	public string[]? LegacyWebSearchPatterns
 	{
-		return new ModelCapabilities
+		get;
+		set;
+	}
+	#endregion
+
+	#region Internal
+	/// <summary>
+	/// Применяет настройки по умолчанию и переносит устаревшие правила.
+	/// </summary>
+	internal void ApplyDefaults()
+	{
+		if (AnthropicWebSearchPatterns != null
+			|| OpenAiResponsesWebSearchPatterns != null
+			|| OpenAiChatCompletionsWebSearchPatterns != null)
 		{
-			AnthropicWebSearchPatterns = new List<string>
-			{
-				"claude-*"
-			},
-			OpenAiResponsesWebSearchPatterns = new List<string>
-			{
-				"gpt-5*"
-			},
-			OpenAiChatCompletionsWebSearchPatterns = new List<string>
-			{
+			return;
+		}
+
+		string[] Select(params string[] prefixes)
+		{
+			return (LegacyWebSearchPatterns ?? [])
+				.Where(pattern =>
+					!string.IsNullOrWhiteSpace(pattern)
+					&& prefixes.Any(prefix =>
+						pattern.Trim().StartsWith(
+							prefix,
+							StringComparison.OrdinalIgnoreCase)))
+				.ToArray();
+		}
+
+		AnthropicWebSearchPatterns = Select(
+			"claude",
+			"anthropic/");
+
+		OpenAiResponsesWebSearchPatterns = Select(
+			"gpt",
+			"openai/");
+
+		OpenAiChatCompletionsWebSearchPatterns = Select(
+			"deepseek");
+
+		if (AnthropicWebSearchPatterns.Length
+			+ OpenAiResponsesWebSearchPatterns.Length
+			+ OpenAiChatCompletionsWebSearchPatterns.Length == 0)
+		{
+			AnthropicWebSearchPatterns = ["claude-*"];
+
+			OpenAiResponsesWebSearchPatterns = ["gpt-5*"];
+
+			OpenAiChatCompletionsWebSearchPatterns =
+			[
 				"deepseek-v4-pro*",
 				"deepseek-v4.1-flash*"
-			}
-		};
+			];
+		}
 	}
-
-	/// <summary>
-	/// Позволяет отличить новую схему с явно пустыми списками от старого файла.
-	/// </summary>
-	public bool HasNewSchema =>
-		AnthropicWebSearchPatterns is not null
-		|| OpenAiResponsesWebSearchPatterns is not null
-		|| OpenAiChatCompletionsWebSearchPatterns is not null;
-
-	public bool HasAnyProviderPatterns =>
-		(AnthropicWebSearchPatterns?.Count ?? 0) > 0
-		|| (OpenAiResponsesWebSearchPatterns?.Count ?? 0) > 0
-		|| (OpenAiChatCompletionsWebSearchPatterns?.Count ?? 0) > 0;
+	#endregion
 }

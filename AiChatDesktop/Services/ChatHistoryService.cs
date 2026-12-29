@@ -1,156 +1,199 @@
 ﻿using AiChatDesktop.Models;
+using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Services.Interfaces;
 
 namespace AiChatDesktop.Services;
 
 /// <summary>
-/// Предоставляет операции над историей чатов.
+/// Предоставляет операции изменения и сохранения истории чатов.
 /// </summary>
-public sealed class ChatHistoryService : IChatHistoryService
+public sealed class ChatHistoryService(
+	IChatStorageService storage,
+	ISettingsService settings,
+	IModelCapabilitiesService capabilities) : IChatHistoryService
 {
-    #region Data
-    private readonly IChatStorageService _storage;
-    #endregion
+	#region Public
+	/// <inheritdoc />
+	public bool TryAppendMessage(
+		Chat chat,
+		Message message,
+		out string? error)
+	{
+		if (!Validate(chat, message, out error))
+		{
+			return false;
+		}
 
-    #region .ctor
-    /// <summary>
-    /// Инициализирует сервис истории чатов.
-    /// </summary>
-    /// <param name="storage">Сервис локального хранения чатов.</param>
-    public ChatHistoryService(IChatStorageService storage)
-    {
-        _storage = storage
-            ?? throw new ArgumentNullException(nameof(storage));
-    }
-    #endregion
+		chat.Messages.Add(message);
 
-    #region Public
-    /// <inheritdoc />
-    public bool TryAppendMessage(
-        Chat chat,
-        Message message,
-        out string? error)
-    {
-        ArgumentNullException.ThrowIfNull(chat);
-        ArgumentNullException.ThrowIfNull(message);
+		if (TrySaveChat(chat, out error))
+		{
+			return true;
+		}
 
-        chat.Messages.Add(message);
+		chat.Messages.RemoveAt(chat.Messages.Count - 1);
 
-        if (TrySaveChat(chat, out error))
-        {
-            return true;
-        }
+		return false;
+	}
 
-        chat.Messages.Remove(message);
-        return false;
-    }
+	/// <inheritdoc />
+	public bool TryReplaceFromMessage(
+		Chat chat,
+		Guid messageId,
+		Message replacement,
+		out string? error)
+	{
+		var index = chat.Messages.FindIndex(
+			message => message.Id == messageId);
 
-    /// <inheritdoc />
-    public bool TryReplaceFromMessage(
-        Chat chat,
-        Guid messageId,
-        Message replacement,
-        out string? error)
-    {
-        ArgumentNullException.ThrowIfNull(chat);
-        ArgumentNullException.ThrowIfNull(replacement);
+		if (index < 0
+			|| replacement.ChatId != chat.Id
+			|| replacement.Id != messageId)
+		{
+			error = "Сообщение не найдено или относится к другому чату.";
 
-        if (replacement.ChatId != chat.Id)
-        {
-            error = "Сообщение относится к другому чату.";
-            return false;
-        }
+			return false;
+		}
 
-        var index = chat.Messages.FindIndex(
-            message => message.Id == messageId);
+		var original = chat.Messages[index];
 
-        if (index < 0)
-        {
-            error = "Редактируемое сообщение больше не существует.";
-            return false;
-        }
+		if (original.Role != MessageRole.User
+			|| replacement.Role != MessageRole.User)
+		{
+			error = "Редактировать можно только сообщения пользователя.";
 
-        if (replacement.Id != messageId)
-        {
-            error = "Идентификатор нового сообщения не совпадает с исходным.";
-            return false;
-        }
+			return false;
+		}
 
-        var previousMessages = chat.Messages.ToList();
+		replacement.Attachments = [.. original.Attachments];
 
-        chat.Messages.RemoveRange(
-            index,
-            chat.Messages.Count - index);
+		if (!Validate(chat, replacement, out error))
+		{
+			return false;
+		}
 
-        chat.Messages.Add(replacement);
+		var tail = chat.Messages.GetRange(
+			index,
+			chat.Messages.Count - index);
 
-        if (TrySaveChat(chat, out error))
-        {
-            return true;
-        }
+		chat.Messages.RemoveRange(
+			index,
+			tail.Count);
 
-        chat.Messages.Clear();
-        chat.Messages.AddRange(previousMessages);
+		chat.Messages.Add(replacement);
 
-        return false;
-    }
+		if (TrySaveChat(chat, out error))
+		{
+			return true;
+		}
 
-    /// <inheritdoc />
-    public bool TrySaveChat(
-        Chat chat,
-        out string? error)
-    {
-        ArgumentNullException.ThrowIfNull(chat);
+		chat.Messages.RemoveAt(index);
 
-        try
-        {
-            _storage.SaveChat(chat);
+		chat.Messages.AddRange(tail);
 
-            error = null;
-            return true;
-        }
-        catch (StorageException ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-        catch (Exception ex)
-        {
-            error = $"Не удалось сохранить историю чата: {ex.Message}";
-            return false;
-        }
-    }
+		return false;
+	}
 
-    /// <inheritdoc />
-    public bool TryRemoveMessage(
-        Chat chat,
-        Guid messageId,
-        out string? error)
-    {
-        ArgumentNullException.ThrowIfNull(chat);
+	/// <inheritdoc />
+	public bool TrySaveChat(
+		Chat chat,
+		out string? error)
+	{
+		try
+		{
+			storage.SaveChat(chat);
 
-        var index = chat.Messages.FindIndex(
-            message => message.Id == messageId);
+			error = null;
 
-        if (index < 0)
-        {
-            error = null;
-            return false;
-        }
+			return true;
+		}
+		catch (Exception ex)
+		{
+			error = ex is StorageException
+				? ex.Message
+				: $"Ошибка записи истории: {ex.Message}";
 
-        var message = chat.Messages[index];
+			return false;
+		}
+	}
 
-        chat.Messages.RemoveAt(index);
+	/// <inheritdoc />
+	public bool TryRemoveMessage(
+		Chat chat,
+		Guid messageId,
+		out string? error)
+	{
+		var index = chat.Messages.FindIndex(
+			message => message.Id == messageId);
 
-        if (TrySaveChat(chat, out error))
-        {
-            return true;
-        }
+		if (index < 0)
+		{
+			error = null;
 
-        chat.Messages.Insert(index, message);
+			return false;
+		}
 
-        return false;
-    }
-    #endregion
+		var message = chat.Messages[index];
+
+		chat.Messages.RemoveAt(index);
+
+		if (TrySaveChat(chat, out error))
+		{
+			return true;
+		}
+
+		chat.Messages.Insert(index, message);
+
+		return false;
+	}
+	#endregion
+
+	#region Private
+	/// <summary>
+	/// Проверяет возможность отправки вложений выбранной модели.
+	/// </summary>
+	private bool Validate(
+		Chat chat,
+		Message message,
+		out string? error)
+	{
+		error = null;
+
+		if (!message.Attachments.Any(
+				attachment => attachment.IsImage))
+		{
+			return true;
+		}
+
+		try
+		{
+			var config = settings.Load();
+
+			if (message.ChatId != chat.Id
+				|| message.Role != MessageRole.User)
+			{
+				error = "Изображение должно принадлежать сообщению пользователя в этом чате.";
+			}
+			else if (config.ApiSource == ApiSourceType.CustomApi
+					 && config.CustomApiFormat != chat.Provider)
+			{
+				error = "Формат своего API не совпадает с форматом чата.";
+			}
+			else if (!capabilities.SupportsVision(
+						 chat.ModelId,
+						 chat.Provider,
+						 config.ApiSource))
+			{
+				error = $"Для модели «{chat.ModelId}» не настроен Vision. Уберите изображение или выберите другую модель.";
+			}
+		}
+		catch (Exception ex)
+		{
+			error = $"Не удалось проверить поддержку изображений: {ex.Message}";
+		}
+
+		return error is null;
+	}
+	#endregion
 }

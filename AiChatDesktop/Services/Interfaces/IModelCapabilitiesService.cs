@@ -3,22 +3,33 @@
 namespace AiChatDesktop.Services.Interfaces;
 
 /// <summary>
-/// Определяет возможности модели с учётом конкретного API-провайдера и источника API.
+/// Определяет возможности модели с учётом провайдера и источника API.
 /// </summary>
 public interface IModelCapabilitiesService
 {
 	/// <summary>
-	/// Совместимый общий запрос: проверяет наличие любого правила веб-поиска.
+	/// Проверяет наличие любого правила поддержки веб-поиска.
 	/// </summary>
 	bool SupportsWebSearch(string? modelId);
 
 	/// <summary>
-	/// Проверяет поддержку веб-поиска именно для выбранного маршрута.
+	/// Проверяет поддержку веб-поиска для выбранного API.
 	/// </summary>
-	bool SupportsWebSearch(string? modelId, ProviderType provider, ApiSourceType apiSource);
+	bool SupportsWebSearch(
+		string? modelId,
+		ProviderType provider,
+		ApiSourceType apiSource);
 
 	/// <summary>
-	/// Возвращает true, если модель относится к семейству Anthropic (Claude).
+	/// Проверяет поддержку изображений для выбранного API.
+	/// </summary>
+	bool SupportsVision(
+		string? modelId,
+		ProviderType provider,
+		ApiSourceType apiSource);
+
+	/// <summary>
+	/// Определяет принадлежность модели к семейству Anthropic.
 	/// </summary>
 	bool IsAnthropicModel(string? modelId);
 }

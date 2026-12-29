@@ -1,0 +1,100 @@
+﻿<Window x:Class="AiChatDesktop.Views.Dialogs.ImagePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="960"
+        Height="700"
+        MinWidth="420"
+        MinHeight="280"
+        WindowStyle="None"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="{StaticResource AppFontFamily}"
+        PreviewKeyDown="OnKey">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{StaticResource BorderBrush}"
+            BorderThickness="1">
+
+        <DockPanel>
+
+            <DockPanel DockPanel.Dock="Top"
+                       Height="44"
+                       Background="{StaticResource SidebarBackgroundBrush}">
+
+                <Button DockPanel.Dock="Right"
+                        Content="×"
+                        FontSize="20"
+                        Padding="12,0"
+                        Style="{StaticResource BaseButtonStyle}"
+                        Background="Transparent"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        IsCancel="True"
+                        ToolTip="Закрыть"/>
+
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Margin="16,0"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+
+            </DockPanel>
+
+            <WrapPanel DockPanel.Dock="Bottom"
+                       HorizontalAlignment="Center"
+                       Margin="4,10">
+
+                <Button Content="−"
+                        Click="OnMinus"
+                        Style="{StaticResource BaseButtonStyle}"
+                        ToolTip="Уменьшить"/>
+
+                <Button x:Name="ScaleLabel"
+                        Width="86"
+                        Click="OnFit"
+                        Margin="4,0"
+                        ToolTip="Вписать в окно"
+                        Style="{StaticResource BaseButtonStyle}"/>
+
+                <Button Content="+"
+                        Click="OnPlus"
+                        Style="{StaticResource BaseButtonStyle}"
+                        ToolTip="Увеличить"/>
+
+                <Button Content="Копировать"
+                        Click="OnCopy"
+                        Margin="10,0,6,0"
+                        Style="{StaticResource BaseButtonStyle}"/>
+
+                <Button Content="Сохранить"
+                        Click="OnSave"
+                        Style="{StaticResource AccentButtonStyle}"/>
+
+            </WrapPanel>
+
+            <ScrollViewer x:Name="Viewport"
+                          HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Auto"
+                          PreviewMouseWheel="OnWheel"
+                          SizeChanged="OnResize"
+                          PanningMode="Both">
+
+                <Image x:Name="Photo"
+                       Stretch="Fill"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+
+            </ScrollViewer>
+
+        </DockPanel>
+
+    </Border>
+
+</Window>
