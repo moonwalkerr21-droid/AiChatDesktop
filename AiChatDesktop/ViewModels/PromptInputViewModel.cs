@@ -14,9 +14,12 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class PromptInputViewModel : ObservableObject
 {
-	#region Data
-	private readonly IModelCapabilitiesService _capabilities;
-	private readonly ISettingsService _settings;
+    private readonly IModelCapabilitiesService _capabilities;
+    private readonly ISettingsService _settings;
+    private readonly IChatHistoryService _history;
+    public Chat? CurrentChat { get; private set; }
+    public string SystemPrompt => _settings.Load().SystemPrompt;
+    private readonly ConditionalWeakTable<Chat, ObservableCollection<Attachment>> _drafts = new();
 
 	private readonly ConditionalWeakTable<
 		Chat,
@@ -50,39 +53,46 @@ public partial class PromptInputViewModel : ObservableObject
 	public event EventHandler? CancelRequested;
 	#endregion
 
-	#region .ctor
-	/// <summary>
-	/// Инициализирует ViewModel поля ввода.
-	/// </summary>
-	public PromptInputViewModel(
-		IModelCapabilitiesService capabilities,
-		ISettingsService settings,
-		SidebarViewModel sidebar)
-	{
-		_capabilities = capabilities;
-		_settings = settings;
+    public PromptInputViewModel(IModelCapabilitiesService capabilities,
+        ISettingsService settings, SidebarViewModel sidebar, IChatHistoryService history)
+    {
+        _capabilities = capabilities;
+        _settings = settings;
+        _history = history;
+        sidebar.ChatSelected += OnChatSelected;
+        OnChatSelected(sidebar, sidebar.SelectedChat);
+    }
 
-		sidebar.ChatSelected += OnChatSelected;
+    private void OnChatSelected(object? sender, Chat? chat)
+    {
+        CurrentChat = chat;
+        Attachments = chat == null ? new() : _drafts.GetOrCreateValue(chat);
+        ValidationError = null;
+    }
 
-		OnChatSelected(
-			sidebar,
-			sidebar.SelectedChat);
-	}
-	#endregion
+    public void SaveContext(Chat chat, ContextOptions options)
+    {
+        if (chat != CurrentChat || IsGenerating)
+        {
+            throw new InvalidOperationException("Сейчас нельзя изменить параметры чата.");
+        }
 
-	#region Public
-	/// <summary>
-	/// Устанавливает текущую модель.
-	/// </summary>
-	public void SetCurrentModel(string? modelId)
-	{
-		var config = _settings.Load();
+        var previous = chat.Context;
+        chat.Context = options;
+        if (!_history.TrySaveChat(chat, out var error))
+        {
+            chat.Context = previous;
+            throw new InvalidOperationException(error);
+        }
+    }
 
-		var provider = config.ApiSource == ApiSourceType.CustomApi
-			? config.CustomApiFormat
-			: _capabilities.IsAnthropicModel(modelId)
-				? ProviderType.Anthropic
-				: ProviderType.OpenAiCompatible;
+    public void SetCurrentModel(string? modelId)
+    {
+        var config = _settings.Load();
+        var provider = config.ApiSource == ApiSourceType.CustomApi
+            ? config.CustomApiFormat
+            : _capabilities.IsAnthropicModel(modelId)
+                ? ProviderType.Anthropic : ProviderType.OpenAiCompatible;
 
 		SetCurrentModel(
 			modelId,

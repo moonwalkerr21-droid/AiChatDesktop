@@ -88,23 +88,18 @@ public sealed class OpenAiChatService(
 				});
 			}
 
-			return new
-			{
-				model,
-				stream = true,
-				messages = input,
-				tools = enableWebSearch
-					? new[]
-					{
-						new
-						{
-							type = "deepseek_web_search",
-							name = "deepseek_web_search"
-						}
-					}
-					: null
-			};
-		}
+            return new
+            {
+                model, stream = true, messages = input,
+                stream_options = settings.ApiSource == ApiSourceType.ProxyApi
+                    || Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var uri)
+                       && uri.Host.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase)
+                    ? new { include_usage = true } : null,
+                tools = enableWebSearch
+                    ? new[] { new { type = "deepseek_web_search", name = "deepseek_web_search" } }
+                    : null
+            };
+        }
 
 		using var request = new HttpRequestMessage(
 			HttpMethod.Post,

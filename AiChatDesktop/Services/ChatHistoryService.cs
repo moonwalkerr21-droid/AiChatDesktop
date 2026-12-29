@@ -2,6 +2,7 @@
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
 using AiChatDesktop.Services.Interfaces;
+using AiChatDesktop.Services.Context;
 
 namespace AiChatDesktop.Services;
 
@@ -13,17 +14,12 @@ public sealed class ChatHistoryService(
 	ISettingsService settings,
 	IModelCapabilitiesService capabilities) : IChatHistoryService
 {
-	#region Public
-	/// <inheritdoc />
-	public bool TryAppendMessage(
-		Chat chat,
-		Message message,
-		out string? error)
-	{
-		if (!Validate(chat, message, out error))
-		{
-			return false;
-		}
+    public bool TryAppendMessage(Chat chat, Message message, out string? error)
+    {
+        if (!Validate(chat, chat.Messages, message, out error))
+        {
+            return false;
+        }
 
 		chat.Messages.Add(message);
 
@@ -66,12 +62,12 @@ public sealed class ChatHistoryService(
 			return false;
 		}
 
-		replacement.Attachments = [.. original.Attachments];
-
-		if (!Validate(chat, replacement, out error))
-		{
-			return false;
-		}
+        // Редактор меняет текст. Список вложений берём из исходного сообщения.
+        replacement.Attachments = [.. original.Attachments];
+        if (!Validate(chat, chat.Messages.GetRange(0, index), replacement, out error))
+        {
+            return false;
+        }
 
 		var tail = chat.Messages.GetRange(
 			index,
@@ -149,49 +145,35 @@ public sealed class ChatHistoryService(
 	}
 	#endregion
 
-	#region Private
-	/// <summary>
-	/// Проверяет возможность отправки вложений выбранной модели.
-	/// </summary>
-	private bool Validate(
-		Chat chat,
-		Message message,
-		out string? error)
-	{
-		error = null;
-
-		if (!message.Attachments.Any(
-				attachment => attachment.IsImage))
-		{
-			return true;
-		}
-
-		try
-		{
-			var config = settings.Load();
-
-			if (message.ChatId != chat.Id
-				|| message.Role != MessageRole.User)
-			{
-				error = "Изображение должно принадлежать сообщению пользователя в этом чате.";
-			}
-			else if (config.ApiSource == ApiSourceType.CustomApi
-					 && config.CustomApiFormat != chat.Provider)
-			{
-				error = "Формат своего API не совпадает с форматом чата.";
-			}
-			else if (!capabilities.SupportsVision(
-						 chat.ModelId,
-						 chat.Provider,
-						 config.ApiSource))
-			{
-				error = $"Для модели «{chat.ModelId}» не настроен Vision. Уберите изображение или выберите другую модель.";
-			}
-		}
-		catch (Exception ex)
-		{
-			error = $"Не удалось проверить поддержку изображений: {ex.Message}";
-		}
+    private bool Validate(Chat chat, IReadOnlyList<Message> history, Message message, out string? error)
+    {
+        error = null;
+        try
+        {
+            var config = settings.Load();
+            if (message.ChatId != chat.Id || message.Role != MessageRole.User)
+            {
+                error = "Сообщение не принадлежит текущему чату.";
+            }
+            else if (config.ApiSource == ApiSourceType.CustomApi && config.CustomApiFormat != chat.Provider)
+            {
+                error = "Формат своего API не совпадает с форматом чата.";
+            }
+            else if (message.Attachments.Any(a => a.IsImage)
+                && !capabilities.SupportsVision(chat.ModelId, chat.Provider, config.ApiSource))
+            {
+                error = $"Для модели «{chat.ModelId}» не настроен Vision.";
+            }
+            else
+            {
+                error = ContextPlanner.Build(history, message, config.SystemPrompt, chat.Context,
+                    requiredOnly: true).Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Не удалось проверить запрос: {ex.Message}";
+        }
 
 		return error is null;
 	}

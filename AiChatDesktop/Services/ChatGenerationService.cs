@@ -1,78 +1,58 @@
-﻿using AiChatDesktop.Models;
+using AiChatDesktop.Models;
 using AiChatDesktop.Models.Enums;
 using AiChatDesktop.Models.Exceptions;
+using AiChatDesktop.Services.Context;
 using AiChatDesktop.Services.Interfaces;
 using System.Runtime.CompilerServices;
 
 namespace AiChatDesktop.Services;
 
-/// <summary>
-/// Отвечает за потоковую генерацию ответов ассистента.
-/// </summary>
-public sealed class ChatGenerationService : IChatGenerationService
+public sealed class ChatGenerationService(
+    IChatServiceFactory factory,
+    ISettingsService settingsService) : IChatGenerationService
 {
-    #region Data
-    private readonly IChatServiceFactory _chatServiceFactory;
-    private readonly ISettingsService _settingsService;
-    #endregion
-
-    #region .ctor
-    /// <summary>
-    /// Инициализирует сервис потоковой генерации.
-    /// </summary>
-    /// <param name="chatServiceFactory">Фабрика API-сервисов.</param>
-    /// <param name="settingsService">Сервис настроек.</param>
-    public ChatGenerationService(
-        IChatServiceFactory chatServiceFactory,
-        ISettingsService settingsService)
-    {
-        _chatServiceFactory = chatServiceFactory
-            ?? throw new ArgumentNullException(nameof(chatServiceFactory));
-
-        _settingsService = settingsService
-            ?? throw new ArgumentNullException(nameof(settingsService));
-    }
-    #endregion
-
-    #region Public
-    /// <inheritdoc />
     public async IAsyncEnumerable<StreamChunk> GenerateAsync(
-        Chat chat,
-        IReadOnlyList<Message> conversationHistory,
-        bool enableWebSearch,
+        Chat chat, IReadOnlyList<Message> conversationHistory, bool enableWebSearch,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(chat);
-        ArgumentNullException.ThrowIfNull(conversationHistory);
-
-        var settings = _settingsService.Load();
-
-        if (settings.ApiSource == ApiSourceType.ProxyApi
-            && !ProxyApiModelSupport.TryValidateModel(
-                chat.ModelId,
-                chat.Provider,
-                out var errorMessage))
+        if (conversationHistory.Count == 0 || conversationHistory[^1].Role != MessageRole.User)
         {
-            throw new ApiException(errorMessage);
+            throw new ApiException("Ожидается сообщение пользователя.");
         }
 
-        var chatService = _chatServiceFactory.GetService(chat.Provider);
+        var settings = settingsService.Load();
+        if (settings.ApiSource == ApiSourceType.ProxyApi
+            && !ProxyApiModelSupport.TryValidateModel(chat.ModelId, chat.Provider, out var error))
+        {
+            throw new ApiException(error);
+        }
 
-        var stream = chatService.StreamMessageAsync(
-            conversationHistory,
-            chat.ModelId,
-            settings.SystemPrompt,
-            enableWebSearch,
-            cancellationToken);
+        var options = chat.Context;
+        var plan = await Task.Run(() => ContextPlanner.Build(
+            conversationHistory.SkipLast(1).ToArray(), conversationHistory[^1],
+            settings.SystemPrompt, options, cancellationToken), cancellationToken);
 
-        await foreach (var chunk in stream
-            .WithCancellation(cancellationToken)
-            .ConfigureAwait(false))
+        if (plan.Error != null)
+        {
+            throw new ApiException(plan.Error);
+        }
+
+        var service = factory.GetService(chat.Provider);
+        chat.LastInputTokens = chat.LastOutputTokens = null;
+        var stream = service.StreamMessageAsync(plan.Messages, chat.ModelId,
+            settings.SystemPrompt, enableWebSearch, cancellationToken);
+
+        await foreach (var chunk in stream.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (chunk.Type == StreamChunkType.Usage)
+            {
+                chat.LastInputTokens = chunk.InputTokens ?? chat.LastInputTokens;
+                chat.LastOutputTokens = chunk.OutputTokens ?? chat.LastOutputTokens;
+                continue;
+            }
 
             yield return chunk;
         }
     }
-    #endregion
 }
