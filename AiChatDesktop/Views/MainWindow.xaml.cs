@@ -39,6 +39,12 @@ public partial class MainWindow : Window
 	/// <inheritdoc />
 	protected override void OnClosing(CancelEventArgs e)
 	{
+		if (DataContext is MainViewModel vm && !vm.Workspace.IsReady)
+		{
+			e.Cancel = true;
+			return;
+		}
+
 		base.OnClosing(e);
 
 		if (!e.Cancel)
@@ -73,16 +79,22 @@ public partial class MainWindow : Window
 	{
 		var w = _services.GetRequiredService<SettingsWindow>();
 		w.Owner = this;
-		w.ShowDialog();
+		if (w.ShowDialog() == true)
+		{
+			((MainViewModel)DataContext).RefreshProfile();
+		}
 	}
 
-	private void OnNewChatDialogRequested(object? sender, EventArgs e)
+	private async void OnNewChatDialogRequested(object? sender, EventArgs e)
 	{
 		var dialog = _services.GetRequiredService<NewChatDialog>();
 		dialog.Owner = this;
 		if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.SelectedModelId))
 		{
-			((MainViewModel)DataContext).CreateChatWithModel(dialog.SelectedProvider, dialog.SelectedModelId);
+			await ((MainViewModel)DataContext).CreateChatWithModelAsync(
+				dialog.SelectedProvider,
+				dialog.SelectedModelId.Trim(),
+				dialog.ProfileId);
 		}
 	}
 }

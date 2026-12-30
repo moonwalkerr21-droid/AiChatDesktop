@@ -24,10 +24,17 @@
 	<ItemGroup>
 		<PackageReference Include="AvalonEdit" Version="6.3.1.120" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="LiteDB" Version="5.0.21" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
 		<PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
 		<PackageReference Include="Shinexyt.Markdig.Wpf" Version="0.43.4" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\AiChatDesktop.Core\AiChatDesktop.Core.csproj" />
+		<ProjectReference Include="..\AiChatDesktop.Application\AiChatDesktop.Application.csproj" />
+		<ProjectReference Include="..\AiChatDesktop.Storage\AiChatDesktop.Storage.csproj" />
+		<ProjectReference Include="..\AiChatDesktop.Providers\AiChatDesktop.Providers.csproj" />
+		<ProjectReference Include="..\AiChatDesktop.Updates\AiChatDesktop.Updates.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

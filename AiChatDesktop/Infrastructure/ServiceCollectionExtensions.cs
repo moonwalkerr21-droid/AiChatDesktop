@@ -1,4 +1,5 @@
-﻿using AiChatDesktop.Providers.Anthropic;
+﻿using AiChatDesktop.Models.Enums;
+using AiChatDesktop.Providers.Anthropic;
 using AiChatDesktop.Providers.OpenAiCompatible;
 using AiChatDesktop.Services;
 using AiChatDesktop.Services.Interfaces;
@@ -47,6 +48,14 @@ public static class ServiceCollectionExtensions
 
         services.AddHttpClient<OpenAiChatService>();
 
+        services.AddKeyedTransient<IChatCompletionService>(
+            ProviderType.Anthropic,
+            (provider, _) => provider.GetRequiredService<AnthropicChatService>());
+
+        services.AddKeyedTransient<IChatCompletionService>(
+            ProviderType.OpenAiCompatible,
+            (provider, _) => provider.GetRequiredService<OpenAiChatService>());
+
         services.AddHttpClient<IProxyCatalogService, ProxyCatalogService>();
 
         services.AddHttpClient<IGitHubUpdateService, GitHubUpdateService>(client =>
@@ -61,6 +70,8 @@ public static class ServiceCollectionExtensions
         #endregion
 
         #region ViewModels
+        services.AddSingleton<ChatWorkspace>();
+        services.AddSingleton<AiChatDesktop.Services.Streaming.AssistantStream>();
         services.AddSingleton<SidebarViewModel>();
         services.AddSingleton<ChatFeedViewModel>();
         services.AddSingleton<PromptInputViewModel>();

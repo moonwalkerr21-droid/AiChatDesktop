@@ -12,6 +12,11 @@ public partial class NewChatDialog : Window
 	private readonly NewChatDialogViewModel _viewModel;
 
 	/// <summary>
+	/// Идентификатор подключения нового чата.
+	/// </summary>
+	public Guid ProfileId => _viewModel.SelectedProfile.ProfileId;
+
+	/// <summary>
 	/// Формат API (провайдер), выбранный для нового чата.
 	/// </summary>
 	public ProviderType SelectedProvider => _viewModel.SelectedProvider;
@@ -32,6 +37,7 @@ public partial class NewChatDialog : Window
 		DataContext = viewModel;
 		viewModel.DialogResultRequested += OnDialogResultRequested;
 		Loaded += OnLoaded;
+		Closed += (_, _) => _viewModel.StopLoading();
 	}
 
 	private async void OnLoaded(object sender, RoutedEventArgs e)

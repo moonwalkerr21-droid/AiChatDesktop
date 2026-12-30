@@ -17,6 +17,13 @@ public partial class PromptInputViewModel : ObservableObject
 	#region Data
 	private readonly IModelCapabilitiesService _capabilities;
 	private readonly ISettingsService _settings;
+	private readonly IChatStorageService _storage;
+
+	[ObservableProperty]
+	private string _profileName = string.Empty;
+
+	[ObservableProperty]
+	private Chat? _currentChat;
 
 	private readonly ConditionalWeakTable<
 		Chat,
@@ -44,7 +51,21 @@ public partial class PromptInputViewModel : ObservableObject
 	private bool _isWebSearchEnabled;
 	#endregion
 
+	#region Properties
+	/// <summary>
+	/// Инструкция профиля, закреплённого за выбранным чатом.
+	/// </summary>
+	public string SystemPrompt => CurrentChat == null
+		? string.Empty
+		: _settings.LoadProfile(CurrentChat.ProfileId).SystemPrompt;
+	#endregion
+
 	#region Events
+	/// <summary>
+	/// Очищает редактор после подтверждения записи сообщения.
+	/// </summary>
+	public event EventHandler? InputCleared;
+
 	public event EventHandler? SendRequested;
 
 	public event EventHandler? CancelRequested;
@@ -57,10 +78,12 @@ public partial class PromptInputViewModel : ObservableObject
 	public PromptInputViewModel(
 		IModelCapabilitiesService capabilities,
 		ISettingsService settings,
-		SidebarViewModel sidebar)
+		SidebarViewModel sidebar,
+		IChatStorageService storage)
 	{
 		_capabilities = capabilities;
 		_settings = settings;
+		_storage = storage;
 
 		sidebar.ChatSelected += OnChatSelected;
 
@@ -71,6 +94,30 @@ public partial class PromptInputViewModel : ObservableObject
 	#endregion
 
 	#region Public
+	/// <summary>
+	/// Сохраняет параметры текущего чата без перезаписи переписки.
+	/// </summary>
+	public async Task SaveContextAsync(Chat chat, ContextOptions options)
+	{
+		if (chat != CurrentChat || IsGenerating)
+		{
+			throw new InvalidOperationException("Сейчас нельзя изменить параметры чата.");
+		}
+
+		var previous = chat.Context;
+		chat.Context = options;
+
+		try
+		{
+			await Task.Run(() => _storage.SaveHeader(chat));
+		}
+		catch
+		{
+			chat.Context = previous;
+			throw;
+		}
+	}
+
 	/// <summary>
 	/// Устанавливает текущую модель.
 	/// </summary>
@@ -118,7 +165,7 @@ public partial class PromptInputViewModel : ObservableObject
 	/// </summary>
 	public void CheckVision(Chat chat)
 	{
-		var config = _settings.Load();
+		var config = _settings.LoadProfile(chat.ProfileId);
 
 		if (config.ApiSource == ApiSourceType.CustomApi
 			&& config.CustomApiFormat != chat.Provider)
@@ -190,6 +237,7 @@ public partial class PromptInputViewModel : ObservableObject
 		PromptText = string.Empty;
 
 		Attachments.Clear();
+		InputCleared?.Invoke(this, EventArgs.Empty);
 
 		ValidationError = null;
 	}
@@ -251,6 +299,7 @@ public partial class PromptInputViewModel : ObservableObject
 		object? sender,
 		Chat? chat)
 	{
+		CurrentChat = chat;
 		Attachments = chat == null
 			? new()
 			: _drafts.GetOrCreateValue(chat);

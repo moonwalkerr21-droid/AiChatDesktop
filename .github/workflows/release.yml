@@ -1,0 +1,77 @@
+name: Release AiChatDesktop
+
+on:
+  pull_request:
+    branches: [master]
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.event.pull_request.merge_commit_sha || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.ref == 'develop' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      PROJECT: AiChatDesktop/AiChatDesktop.csproj
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read version and pull request description
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw -Encoding utf8 | ConvertFrom-Json
+          $body = [string]$event.pull_request.body
+          $version = (dotnet msbuild $env:PROJECT -nologo -getProperty:Version -property:Configuration=Release | Select-Object -Last 1)
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Ожидается числовая версия X.Y.Z.' }
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP 'notes.md'), $body, [Text.UTF8Encoding]::new($false))
+
+      - name: Publish win-x64 and package one directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'AiChatDesktop'
+          $archive = Join-Path $env:RUNNER_TEMP "AiChatDesktop-$env:RELEASE_TAG-win-x64.zip"
+          dotnet publish $env:PROJECT -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $output
+          if ($LASTEXITCODE -ne 0) { throw 'Ошибка сборки приложения.' }
+          $allowed = @('AiChatDesktop.exe', 'model-capabilities.json', 'settings.template.json')
+          foreach ($file in $allowed) {
+            if (!(Test-Path -LiteralPath (Join-Path $output $file) -PathType Leaf)) { throw "Отсутствует $file" }
+          }
+          $extra = Get-ChildItem -LiteralPath $output -Force | Where-Object { $_.Name -notin $allowed }
+          if ($extra) { throw "Лишние файлы в каталоге публикации: $($extra.Name -join ', ')" }
+          [IO.Compression.ZipFile]::CreateFromDirectory($output, $archive, [IO.Compression.CompressionLevel]::Optimal, $true)
+          if ((Get-Item $archive).Length -gt 512MB) { throw 'Размер ZIP превышает лимит обновления.' }
+          "ARCHIVE=$archive" >> $env:GITHUB_ENV
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+          gh release create $env:RELEASE_TAG $env:ARCHIVE --repo $env:GITHUB_REPOSITORY --target $env:MERGE_SHA --title "AiChatDesktop $env:RELEASE_TAG" --notes-file $notes
+          if ($LASTEXITCODE -ne 0) { throw 'Релиз не создан. Проверьте права Actions и уникальность версии.' }

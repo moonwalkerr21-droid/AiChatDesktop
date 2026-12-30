@@ -21,7 +21,7 @@ public partial class App : Application
 
     #region Public
     /// <inheritdoc />
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -40,6 +40,9 @@ public partial class App : Application
             _serviceProvider
                 .GetRequiredService<ISettingsService>()
                 .Load();
+
+            await Task.Run(() => _serviceProvider.GetRequiredService<IChatStorageService>());
+            await _serviceProvider.GetRequiredService<SidebarViewModel>().InitializeAsync();
 
             var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
 

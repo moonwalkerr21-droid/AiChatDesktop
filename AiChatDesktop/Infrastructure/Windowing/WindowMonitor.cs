@@ -104,48 +104,6 @@ internal static class WindowMonitor
 	#endregion
 
 	#region WinAPI
-	[StructLayout(LayoutKind.Sequential)]
-	private struct NativePoint
-	{
-		public int X;
-		public int Y;
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	private struct NativeRect
-	{
-		public int Left;
-		public int Top;
-		public int Right;
-		public int Bottom;
-
-		public readonly Rect ToRect()
-		{
-			return Right > Left && Bottom > Top
-				? new Rect(Left, Top, Right - Left, Bottom - Top)
-				: Rect.Empty;
-		}
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	private struct MonitorInfo
-	{
-		public int Size;
-		public NativeRect Monitor;
-		public NativeRect Work;
-		public uint Flags;
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	private struct MinMaxInfo
-	{
-		public NativePoint Reserved;
-		public NativePoint MaxSize;
-		public NativePoint MaxPosition;
-		public NativePoint MinTrackSize;
-		public NativePoint MaxTrackSize;
-	}
-
 	[DllImport("user32.dll")]
 	private static extern nint MonitorFromWindow(nint handle, uint flags);
 

@@ -1,3 +1,8 @@
-<Solution>
+﻿<Solution>
   <Project Path="AiChatDesktop/AiChatDesktop.csproj" />
+  <Project Path="AiChatDesktop.Core/AiChatDesktop.Core.csproj" />
+  <Project Path="AiChatDesktop.Application/AiChatDesktop.Application.csproj" />
+  <Project Path="AiChatDesktop.Storage/AiChatDesktop.Storage.csproj" />
+  <Project Path="AiChatDesktop.Providers/AiChatDesktop.Providers.csproj" />
+  <Project Path="AiChatDesktop.Updates/AiChatDesktop.Updates.csproj" />
 </Solution>

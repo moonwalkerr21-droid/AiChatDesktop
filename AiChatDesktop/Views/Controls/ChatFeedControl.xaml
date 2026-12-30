@@ -1,7 +1,7 @@
 ﻿<UserControl x:Class="AiChatDesktop.Views.Controls.ChatFeedControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="clr-namespace:AiChatDesktop.Models"
+             xmlns:models="clr-namespace:AiChatDesktop.Models;assembly=AiChatDesktop.Core"
              xmlns:controls="clr-namespace:AiChatDesktop.Views.Controls">
 
     <UserControl.Resources>

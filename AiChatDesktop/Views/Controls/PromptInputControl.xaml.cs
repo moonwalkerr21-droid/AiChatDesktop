@@ -38,6 +38,8 @@ public partial class PromptInputControl : UserControl
 	private readonly FoldingManager _foldings;
 
 	private bool _reading;
+	private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Chat, string> _drafts = new();
+	private Chat? _activeChat;
 	#endregion
 
 	#region .ctor
@@ -47,6 +49,22 @@ public partial class PromptInputControl : UserControl
 	public PromptInputControl()
 	{
 		InitializeComponent();
+
+		DataContextChanged += (_, args) =>
+		{
+			if (args.OldValue is PromptInputViewModel old)
+			{
+				old.InputCleared -= OnInputCleared;
+				old.PropertyChanged -= OnPromptChanged;
+			}
+
+			if (args.NewValue is PromptInputViewModel vm)
+			{
+				vm.InputCleared += OnInputCleared;
+				vm.PropertyChanged += OnPromptChanged;
+				SwitchDraft(vm.CurrentChat);
+			}
+		};
 
 		Editor.TextArea.ContextMenu =
 			(ContextMenu)Resources["PromptMenu"];
@@ -195,6 +213,48 @@ public partial class PromptInputControl : UserControl
 		}
 	}
 
+	/// <summary>
+	/// Сбрасывает черновик после успешного сохранения.
+	/// </summary>
+	private void OnInputCleared(object? sender, EventArgs e)
+	{
+		_foldings.Clear();
+		Editor.Text = string.Empty;
+		Editor.TextArea.Focus();
+	}
+
+	private void OnPromptChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		if (e.PropertyName == nameof(PromptInputViewModel.CurrentChat)
+			&& sender is PromptInputViewModel vm)
+		{
+			SwitchDraft(vm.CurrentChat);
+		}
+	}
+
+	/// <summary>
+	/// Переключает черновик редактора при смене чата.
+	/// </summary>
+	private void SwitchDraft(Chat? chat)
+	{
+		if (_activeChat == chat)
+		{
+			return;
+		}
+
+		if (_activeChat != null)
+		{
+			_drafts.AddOrUpdate(_activeChat, Editor.Text);
+		}
+
+		_activeChat = chat;
+		_foldings.Clear();
+		Editor.Text = chat != null && _drafts.TryGetValue(chat, out var text)
+			? text
+			: string.Empty;
+		Editor.CaretOffset = Editor.Document.TextLength;
+	}
+
 	private void OnSend(
 		object sender,
 		RoutedEventArgs e)
@@ -210,15 +270,6 @@ public partial class PromptInputControl : UserControl
 
 		vm.SendCommand.Execute(null);
 
-		if (string.IsNullOrEmpty(vm.PromptText)
-			&& vm.Attachments.Count == 0)
-		{
-			_foldings.Clear();
-
-			Editor.Text = string.Empty;
-		}
-
-		Editor.TextArea.Focus();
 	}
 	#endregion
 

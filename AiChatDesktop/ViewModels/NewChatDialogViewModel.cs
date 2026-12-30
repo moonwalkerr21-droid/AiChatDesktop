@@ -13,13 +13,51 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class NewChatDialogViewModel : ObservableObject
 {
-	private readonly ISettingsService _settingsService;
+	#region Data
+	private readonly IModelCapabilitiesService _capabilities;
+	private CancellationTokenSource? _loading;
+	private bool _initialized;
+
+	[ObservableProperty]
+	private AppSettings _selectedProfile = null!;
+
 	private readonly IProxyCatalogService _proxyCatalogService;
 
 	private IReadOnlyList<ProxyModelInfo> _allProxyModels = new List<ProxyModelInfo>();
 
 	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(IsCustomMode))]
 	private bool _isProxyMode;
+	#endregion
+
+	#region Properties
+	/// <summary>
+	/// Подключения из настроек, активное расположено первым.
+	/// </summary>
+	public IReadOnlyList<AppSettings> Profiles
+	{
+		get;
+	}
+
+	/// <summary>
+	/// Показывает доступные инструменты для выбранного подключения.
+	/// </summary>
+	public string Capabilities
+	{
+		get
+		{
+			if (string.IsNullOrWhiteSpace(SelectedModelId))
+			{
+				return string.Empty;
+			}
+
+			var source = SelectedProfile.ApiSource;
+			var images = _capabilities.SupportsVision(SelectedModelId, SelectedProvider, source);
+			var search = _capabilities.SupportsWebSearch(SelectedModelId, SelectedProvider, source);
+
+			return $"Изображения · {(images ? "да" : "нет")}     Поиск · {(search ? "да" : "нет")}";
+		}
+	}
 
 	/// <summary>
 	/// Признак режима «Свой API».
@@ -36,6 +74,7 @@ public partial class NewChatDialogViewModel : ObservableObject
 	} = "OpenAI-совместимый API";
 
 	[ObservableProperty]
+	[NotifyPropertyChangedFor(nameof(Capabilities))]
 	private string _selectedModelId = string.Empty;
 
 	/// <summary>
@@ -74,28 +113,66 @@ public partial class NewChatDialogViewModel : ObservableObject
 
 	[ObservableProperty]
 	private string? _errorMessage;
+	#endregion
 
+	#region Events
 	/// <summary>
 	/// Событие запроса закрытия диалога с результатом.
 	/// </summary>
 	public event EventHandler<bool>? DialogResultRequested;
+	#endregion
 
+	#region .ctor
 	/// <summary>
 	/// Инициализирует экземпляр типа <see cref="NewChatDialogViewModel"/>.
 	/// </summary>
 	public NewChatDialogViewModel(
 		ISettingsService settingsService,
-		IProxyCatalogService proxyCatalogService)
+		IProxyCatalogService proxyCatalogService,
+		IModelCapabilitiesService capabilities)
 	{
-		_settingsService = settingsService;
+		_capabilities = capabilities;
 		_proxyCatalogService = proxyCatalogService;
+		Profiles = settingsService.LoadProfiles();
+		SelectedProfile = Profiles.First();
+		_initialized = true;
+	}
+	#endregion
 
-		var settings = _settingsService.Load();
-		_isProxyMode = settings.ApiSource == ApiSourceType.ProxyApi;
+	#region Private
+	partial void OnSelectedProfileChanged(AppSettings value)
+	{
+		_loading?.Cancel();
+		IsLoadingCatalog = false;
+		SelectedModelId = string.Empty;
+		SelectedProxyProvider = null;
+		SelectedModel = null;
+		AvailableProxyProviders.Clear();
+		AvailableModels.Clear();
+		ErrorMessage = null;
+
+		var settings = value;
+		IsProxyMode = settings.ApiSource == ApiSourceType.ProxyApi;
 		SelectedProvider = settings.CustomApiFormat;
 		CustomFormatDisplay = settings.CustomApiFormat == ProviderType.Anthropic
 			? "Anthropic Messages API"
 			: "OpenAI-совместимый API";
+		OnPropertyChanged(nameof(CustomFormatDisplay));
+
+		if (_initialized && IsProxyMode)
+		{
+			_ = LoadCatalogAsync();
+		}
+	}
+	#endregion
+
+	#region Public
+	/// <summary>
+	/// Прерывает загрузку каталога при закрытии окна.
+	/// </summary>
+	public void StopLoading()
+	{
+		_loading?.Cancel();
 	}
 
 	/// <summary>
@@ -109,11 +186,23 @@ public partial class NewChatDialogViewModel : ObservableObject
 			return;
 		}
 
+		_loading?.Cancel();
+		using var cts = new CancellationTokenSource();
+		_loading = cts;
 		IsLoadingCatalog = true;
 		ErrorMessage = null;
 		try
 		{
-			_allProxyModels = await _proxyCatalogService.GetCatalogAsync(CancellationToken.None);
+			var catalog = await _proxyCatalogService.GetCatalogAsync(
+				SelectedProfile.ProfileId,
+				cts.Token);
+
+			if (cts.IsCancellationRequested)
+			{
+				return;
+			}
+
+			_allProxyModels = catalog;
 
 			AvailableProxyProviders.Clear();
 			foreach (var provider in _allProxyModels
@@ -131,14 +220,23 @@ public partial class NewChatDialogViewModel : ObservableObject
 		}
 		catch (Exception ex)
 		{
-			ErrorMessage = ex.Message;
+			if (!cts.IsCancellationRequested)
+			{
+				ErrorMessage = ex.Message;
+			}
 		}
 		finally
 		{
-			IsLoadingCatalog = false;
+			if (_loading == cts)
+			{
+				IsLoadingCatalog = false;
+				_loading = null;
+			}
 		}
 	}
+	#endregion
 
+	#region Private
 	partial void OnSelectedProxyProviderChanged(string? value)
 	{
 		AvailableModels.Clear();
@@ -165,14 +263,14 @@ public partial class NewChatDialogViewModel : ObservableObject
 			return;
 		}
 
-		SelectedModelId = value.CatalogId;
 		SelectedProvider = value.ApiFormat;
+		SelectedModelId = value.CatalogId;
 	}
 
 	[RelayCommand]
 	private void Ok()
 	{
-		if (string.IsNullOrWhiteSpace(SelectedModelId))
+		if (string.IsNullOrWhiteSpace(SelectedModelId) || IsLoadingCatalog || (IsProxyMode && SelectedModel == null))
 		{
 			if (IsProxyMode)
 			{
@@ -193,4 +291,5 @@ public partial class NewChatDialogViewModel : ObservableObject
 	{
 		DialogResultRequested?.Invoke(this, false);
 	}
+	#endregion
 }

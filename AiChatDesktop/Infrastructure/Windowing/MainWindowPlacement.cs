@@ -33,14 +33,7 @@ internal sealed class MainWindowPlacement
 	private bool _refreshPending;
 	private bool _wasMaximized;
 
-	// Положение хранится в экранных пикселях, размер в единицах WPF.
-	private sealed record Placement(
-		int X,
-		int Y,
-		double Width,
-		double Height,
-		double Scale,
-		bool Maximized);
+
 	#endregion
 
 	#region .ctor

@@ -185,20 +185,6 @@ public static class AvalonEditDarkTheme
 		return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
 	}
 
-	private struct Hsv
-	{
-		public double H;
-		public double S;
-		public double V;
-
-		public Hsv(double h, double s, double v)
-		{
-			H = h;
-			S = s;
-			V = v;
-		}
-	}
-
 	private static Hsv ToHsv(Color c)
 	{
 		double r = c.R / 255.0;
