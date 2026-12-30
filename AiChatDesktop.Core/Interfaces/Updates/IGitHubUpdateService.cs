@@ -1,17 +1,19 @@
 ﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Core.Interfaces.Updates;
-
-/// <summary>
-/// Предоставляет операции получения информации о релизах GitHub.
-/// </summary>
-public interface IGitHubUpdateService
+namespace AiChatDesktop.Core.Interfaces.Updates
 {
-    /// <summary>
-    /// Проверяет наличие новой стабильной версии приложения.
-    /// </summary>
-    /// <param name="cancellationToken">Токен отмены.</param>
-    /// <returns>Информация о доступном обновлении.</returns>
-    Task<UpdateInfo?> CheckForUpdatesAsync(
-        CancellationToken cancellationToken);
+	/// <summary>
+	/// Предоставляет операции получения информации о релизах GitHub.
+	/// </summary>
+	public interface IGitHubUpdateService
+	{
+		/// <summary>
+		/// Проверяет наличие новой стабильной версии приложения.
+		/// </summary>
+		/// <param name="cancellationToken">Токен отмены.</param>
+		/// <returns>Информация о доступном обновлении.</returns>
+		Task<UpdateInfo?> CheckForUpdatesAsync(
+			CancellationToken cancellationToken
+		);
+	}
 }

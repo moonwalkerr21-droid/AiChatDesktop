@@ -1,332 +1,357 @@
-﻿using AiChatDesktop.Core.Interfaces.Updates;
-using Microsoft.Extensions.Logging;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using AiChatDesktop.Core.Interfaces.Updates;
+using Microsoft.Extensions.Logging;
 
-namespace AiChatDesktop.Updates.Infrastructure;
-
-/// <summary>
-/// Проверяет архив обновления и безопасно подготавливает его содержимое.
-/// </summary>
-public sealed class UpdateArchiveValidator : IUpdateArchiveValidator
+namespace AiChatDesktop.Updates.Infrastructure
 {
-    #region Data
-    private readonly ILogger<UpdateArchiveValidator> _logger;
-    #endregion
+	/// <summary>
+	/// Проверяет архив обновления и безопасно подготавливает его содержимое.
+	/// </summary>
+	public sealed class UpdateArchiveValidator : IUpdateArchiveValidator
+	{
+		#region Data
+		#region Fields
+		private readonly ILogger<UpdateArchiveValidator> _logger;
+		#endregion
+		#endregion
 
-    #region .ctor
-    /// <summary>
-    /// Инициализирует валидатор архивов обновлений.
-    /// </summary>
-    /// <param name="logger">Логгер.</param>
-    public UpdateArchiveValidator(
-        ILogger<UpdateArchiveValidator> logger)
-    {
-        _logger = logger;
-    }
-    #endregion
+		#region .ctor
+		/// <summary>
+		/// Инициализирует валидатор архивов обновлений.
+		/// </summary>
+		/// <param name="logger">Логгер.</param>
+		public UpdateArchiveValidator(
+			ILogger<UpdateArchiveValidator> logger
+		)
+		{
+			_logger = logger
+				?? throw new ArgumentNullException(nameof(logger));
+		}
+		#endregion
 
-    #region Public
-    /// <inheritdoc />
-    public void ExtractAndPrepare(
-        string zipPath,
-        string stagingDirectory)
-    {
-        ExtractValidatedArchive(zipPath, stagingDirectory);
-        NormalizeStagingDirectory(stagingDirectory);
+		#region Private
+		/// <summary>
+		/// Проверяет пути, размеры и атрибуты файлов ZIP-архива перед распаковкой.
+		/// </summary>
+		private static void ExtractValidatedArchive(
+			string zipPath,
+			string stagingDirectory
+		)
+		{
+			Directory.CreateDirectory(stagingDirectory);
 
-        var stagedExe = Path.Combine(
-            stagingDirectory,
-            "AiChatDesktop.exe");
+			var stagingRoot = Path.GetFullPath(stagingDirectory)
+				.TrimEnd(
+					Path.DirectorySeparatorChar,
+					Path.AltDirectorySeparatorChar);
 
-        if (!File.Exists(stagedExe))
-        {
-            throw new InvalidOperationException(
-                "После распаковки AiChatDesktop.exe не найден в корне staging.");
-        }
+			var stagingPrefix = stagingRoot + Path.DirectorySeparatorChar;
 
-        var fileVersion = FileVersionInfo.GetVersionInfo(stagedExe);
+			var seenEntries = new HashSet<string>(
+				StringComparer.OrdinalIgnoreCase);
 
-        _logger.LogInformation(
-            "Подготовлен файл обновления: FileVersion={FileVersion}, ProductVersion={ProductVersion}.",
-            fileVersion.FileVersion,
-            fileVersion.ProductVersion);
+			long totalExpandedBytes = 0;
 
-        var archiveSettings = Path.Combine(
-            stagingDirectory,
-            UpdateConstants.SettingsFileName);
+			using (var archive = ZipFile.OpenRead(zipPath))
+			{
+				if (archive.Entries.Count == 0
+					|| archive.Entries.Count > UpdateConstants.MaxUpdateArchiveEntries)
+				{
+					throw new InvalidDataException(
+						"Количество файлов в архиве обновления недопустимо.");
+				}
 
-        var templateSettings = Path.Combine(
-            stagingDirectory,
-            UpdateConstants.SettingsTemplateFileName);
+				foreach (var entry in archive.Entries)
+				{
+					var normalizedName = ValidateEntryPath(entry, seenEntries, stagingRoot, stagingPrefix);
 
-        if (File.Exists(archiveSettings))
-        {
-            if (File.Exists(templateSettings))
-            {
-                File.Delete(templateSettings);
-            }
+					EnsureRegularEntry(entry);
 
-            File.Move(
-                archiveSettings,
-                templateSettings);
-        }
-    }
-    #endregion
+					var isDirectory = normalizedName.EndsWith(
+						"/",
+						StringComparison.Ordinal);
 
-    #region Private
-    /// <summary>
-    /// Проверяет пути, размеры и атрибуты файлов ZIP-архива перед распаковкой.
-    /// </summary>
-    private static void ExtractValidatedArchive(
-        string zipPath,
-        string stagingDirectory)
-    {
-        Directory.CreateDirectory(stagingDirectory);
+					if (!isDirectory)
+					{
+						if (entry.Length < 0
+							|| entry.Length > UpdateConstants.MaxUpdateArchiveBytes)
+						{
+							throw new InvalidDataException(
+								$"Размер файла в архиве недопустим: {entry.FullName}");
+						}
 
-        var stagingRoot = Path.GetFullPath(stagingDirectory)
-            .TrimEnd(
-                Path.DirectorySeparatorChar,
-                Path.AltDirectorySeparatorChar);
+						totalExpandedBytes = checked(
+							totalExpandedBytes + entry.Length);
 
-        var stagingPrefix = stagingRoot + Path.DirectorySeparatorChar;
+						if (totalExpandedBytes > UpdateConstants.MaxExtractedUpdateBytes)
+						{
+							throw new InvalidDataException(
+								"Распакованный размер обновления превышает допустимый предел.");
+						}
+					}
+				}
 
-        var seenEntries = new HashSet<string>(
-            StringComparer.OrdinalIgnoreCase);
+				archive.ExtractToDirectory(
+					stagingDirectory,
+					overwriteFiles: false);
+			}
+		}
 
-        long totalExpandedBytes = 0;
+		/// <summary>
+		/// Проверяет, не является ли сегмент пути зарезервированным именем Windows.
+		/// </summary>
+		private static bool IsWindowsReservedPathSegment(string segment)
+		{
+			var nameWithoutExtension = segment
+				.Split('.', 2)[0]
+				.TrimEnd(' ', '.');
 
-        using var archive = ZipFile.OpenRead(zipPath);
+			if (nameWithoutExtension.Equals("CON", StringComparison.OrdinalIgnoreCase)
+				|| nameWithoutExtension.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+				|| nameWithoutExtension.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+				|| nameWithoutExtension.Equals("NUL", StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
+			}
 
-        if (archive.Entries.Count == 0
-            || archive.Entries.Count > UpdateConstants.MaxUpdateArchiveEntries)
-        {
-            throw new InvalidDataException(
-                "Количество файлов в архиве обновления недопустимо.");
-        }
+			if (nameWithoutExtension.Length == 4
+				&& (nameWithoutExtension.StartsWith(
+					"COM",
+					StringComparison.OrdinalIgnoreCase)
+					|| nameWithoutExtension.StartsWith(
+						"LPT",
+						StringComparison.OrdinalIgnoreCase))
+				&& nameWithoutExtension[3] is >= '1' and <= '9')
+			{
+				return true;
+			}
 
-        foreach (var entry in archive.Entries)
-        {
-            var normalizedName = entry.FullName.Replace('\\', '/');
+			return false;
+		}
 
-            if (string.IsNullOrWhiteSpace(normalizedName)
-                || normalizedName.StartsWith("/", StringComparison.Ordinal)
-                || Path.IsPathRooted(normalizedName)
-                || normalizedName.Contains(':'))
-            {
-                throw new InvalidDataException(
-                    $"В архиве обнаружен недопустимый путь: {entry.FullName}");
-            }
+		/// <summary>
+		/// Перемещает содержимое вложенной папки архива в корень staging.
+		/// </summary>
+		private void NormalizeStagingDirectory(string stagingDirectory)
+		{
+			var exePath = Directory.GetFiles(
+				stagingDirectory,
+				"AiChatDesktop.exe",
+				SearchOption.AllDirectories)
+				.FirstOrDefault();
 
-            var pathWithoutTrailingSlash = normalizedName.EndsWith(
-                "/",
-                StringComparison.Ordinal)
-                ? normalizedName[..^1]
-                : normalizedName;
+			if (exePath is null)
+			{
+				throw new InvalidOperationException(
+					"В архиве обновления не найден AiChatDesktop.exe.");
+			}
 
-            var segments = pathWithoutTrailingSlash.Split('/');
+			var exeDirectory = Path.GetDirectoryName(exePath)!;
 
-            if (segments.Length == 0
-                || segments.Any(segment =>
-                    string.IsNullOrWhiteSpace(segment)
-                    || segment is "." or ".."
-                    || segment.EndsWith(' ')
-                    || segment.EndsWith('.'))
-                || segments.Any(IsWindowsReservedPathSegment))
-            {
-                throw new InvalidDataException(
-                    $"В архиве обнаружен небезопасный путь: {entry.FullName}");
-            }
+			var stagingFull = Path.GetFullPath(stagingDirectory)
+				.TrimEnd(Path.DirectorySeparatorChar);
 
-            var entryKey = normalizedName.TrimEnd('/');
+			var exeDirectoryFull = Path.GetFullPath(exeDirectory)
+				.TrimEnd(Path.DirectorySeparatorChar);
 
-            if (!seenEntries.Add(entryKey))
-            {
-                throw new InvalidDataException(
-                    $"В архиве повторяется путь: {entry.FullName}");
-            }
+			if (string.Equals(
+				stagingFull,
+				exeDirectoryFull,
+				StringComparison.OrdinalIgnoreCase))
+			{
+				return;
+			}
 
-            var destinationPath = Path.GetFullPath(Path.Combine(
-                stagingRoot,
-                normalizedName.Replace(
-                    '/',
-                    Path.DirectorySeparatorChar)));
+			_logger.LogInformation(
+				"Обнаружена вложенная папка в архиве: {Directory}. Поднимаем содержимое в корень staging.",
+				exeDirectory);
 
-            if (!destinationPath.StartsWith(
-                stagingPrefix,
-                StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException(
-                    $"Путь архива выходит за каталог staging: {entry.FullName}");
-            }
+			foreach (var entry in Directory.GetFileSystemEntries(exeDirectory))
+			{
+				var name = Path.GetFileName(entry);
+				var destination = Path.Combine(stagingDirectory, name);
 
-            var unixFileType = (entry.ExternalAttributes >> 16) & 0xF000;
-            var windowsAttributes = (FileAttributes)(entry.ExternalAttributes & 0xFFFF);
+				if (Directory.Exists(destination))
+				{
+					Directory.Delete(destination, recursive: true);
+				}
+				else if (File.Exists(destination))
+				{
+					File.Delete(destination);
+				}
 
-            if (unixFileType == 0xA000
-                || (windowsAttributes & FileAttributes.ReparsePoint) != 0)
-            {
-                throw new InvalidDataException(
-                    $"Символьные ссылки в обновлении не поддерживаются: {entry.FullName}");
-            }
+				if (Directory.Exists(entry))
+				{
+					Directory.Move(entry, destination);
+				}
+				else
+				{
+					File.Move(entry, destination);
+				}
+			}
 
-            var isDirectory = normalizedName.EndsWith(
-                "/",
-                StringComparison.Ordinal);
+			var current = exeDirectory;
 
-            if (!isDirectory)
-            {
-                if (entry.Length < 0
-                    || entry.Length > UpdateConstants.MaxUpdateArchiveBytes)
-                {
-                    throw new InvalidDataException(
-                        $"Размер файла в архиве недопустим: {entry.FullName}");
-                }
+			while (!string.Equals(
+				Path.GetFullPath(current).TrimEnd(Path.DirectorySeparatorChar),
+				stagingFull,
+				StringComparison.OrdinalIgnoreCase))
+			{
+				if (Directory.Exists(current)
+					&& !Directory.EnumerateFileSystemEntries(current).Any())
+				{
+					var parent = Path.GetDirectoryName(current);
 
-                totalExpandedBytes = checked(
-                    totalExpandedBytes + entry.Length);
+					Directory.Delete(current);
 
-                if (totalExpandedBytes > UpdateConstants.MaxExtractedUpdateBytes)
-                {
-                    throw new InvalidDataException(
-                        "Распакованный размер обновления превышает допустимый предел.");
-                }
-            }
-        }
+					if (parent is null)
+					{
+						break;
+					}
 
-        archive.ExtractToDirectory(
-            stagingDirectory,
-            overwriteFiles: false);
-    }
+					current = parent;
+				}
+				else
+				{
+					break;
+				}
+			}
 
-    /// <summary>
-    /// Проверяет, не является ли сегмент пути зарезервированным именем Windows.
-    /// </summary>
-    private static bool IsWindowsReservedPathSegment(string segment)
-    {
-        var nameWithoutExtension = segment
-            .Split('.', 2)[0]
-            .TrimEnd(' ', '.');
+			if (!File.Exists(Path.Combine(
+				stagingDirectory,
+				"AiChatDesktop.exe")))
+			{
+				throw new InvalidOperationException(
+					"После нормализации AiChatDesktop.exe не оказался в корне staging.");
+			}
+		}
 
-        if (nameWithoutExtension.Equals("CON", StringComparison.OrdinalIgnoreCase)
-            || nameWithoutExtension.Equals("PRN", StringComparison.OrdinalIgnoreCase)
-            || nameWithoutExtension.Equals("AUX", StringComparison.OrdinalIgnoreCase)
-            || nameWithoutExtension.Equals("NUL", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
+		private static string ValidateEntryPath(
+			ZipArchiveEntry entry,
+			HashSet<string> seenEntries,
+			string stagingRoot,
+			string stagingPrefix
+		)
+		{
+			var normalizedName = entry.FullName.Replace('\\', '/');
 
-        if (nameWithoutExtension.Length == 4
-            && (nameWithoutExtension.StartsWith(
-                    "COM",
-                    StringComparison.OrdinalIgnoreCase)
-                || nameWithoutExtension.StartsWith(
-                    "LPT",
-                    StringComparison.OrdinalIgnoreCase))
-            && nameWithoutExtension[3] is >= '1' and <= '9')
-        {
-            return true;
-        }
+			if (string.IsNullOrWhiteSpace(normalizedName)
+				|| normalizedName.StartsWith("/", StringComparison.Ordinal)
+				|| Path.IsPathRooted(normalizedName)
+				|| normalizedName.Contains(':'))
+			{
+				throw new InvalidDataException(
+					$"В архиве обнаружен недопустимый путь: {entry.FullName}");
+			}
 
-        return false;
-    }
+			var pathWithoutTrailingSlash = normalizedName.EndsWith(
+				"/",
+				StringComparison.Ordinal)
+				? normalizedName[..^1]
+				: normalizedName;
 
-    /// <summary>
-    /// Перемещает содержимое вложенной папки архива в корень staging.
-    /// </summary>
-    private void NormalizeStagingDirectory(string stagingDirectory)
-    {
-        var exePath = Directory.GetFiles(
-                stagingDirectory,
-                "AiChatDesktop.exe",
-                SearchOption.AllDirectories)
-            .FirstOrDefault();
+			var segments = pathWithoutTrailingSlash.Split('/');
 
-        if (exePath is null)
-        {
-            throw new InvalidOperationException(
-                "В архиве обновления не найден AiChatDesktop.exe.");
-        }
+			if (segments.Length == 0
+				|| segments.Any(segment =>
+				string.IsNullOrWhiteSpace(segment)
+				|| segment is "." or ".."
+				|| segment.EndsWith(' ')
+				|| segment.EndsWith('.'))
+				|| segments.Any(IsWindowsReservedPathSegment))
+			{
+				throw new InvalidDataException(
+					$"В архиве обнаружен небезопасный путь: {entry.FullName}");
+			}
 
-        var exeDirectory = Path.GetDirectoryName(exePath)!;
+			var entryKey = normalizedName.TrimEnd('/');
 
-        var stagingFull = Path.GetFullPath(stagingDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar);
+			if (!seenEntries.Add(entryKey))
+			{
+				throw new InvalidDataException(
+					$"В архиве повторяется путь: {entry.FullName}");
+			}
 
-        var exeDirectoryFull = Path.GetFullPath(exeDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar);
+			var destinationPath = Path.GetFullPath(Path.Combine(
+				stagingRoot,
+				normalizedName.Replace(
+					'/',
+					Path.DirectorySeparatorChar)));
 
-        if (string.Equals(
-            stagingFull,
-            exeDirectoryFull,
-            StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
+			if (!destinationPath.StartsWith(
+				stagingPrefix,
+				StringComparison.OrdinalIgnoreCase))
+			{
+				throw new InvalidDataException(
+					$"Путь архива выходит за каталог staging: {entry.FullName}");
+			}
 
-        _logger.LogInformation(
-            "Обнаружена вложенная папка в архиве: {Directory}. Поднимаем содержимое в корень staging.",
-            exeDirectory);
+			return normalizedName;
+		}
 
-        foreach (var entry in Directory.GetFileSystemEntries(exeDirectory))
-        {
-            var name = Path.GetFileName(entry);
-            var destination = Path.Combine(stagingDirectory, name);
+		private static void EnsureRegularEntry(ZipArchiveEntry entry)
+		{
+			var unixFileType = (entry.ExternalAttributes >> 16) & 0xF000;
+			var windowsAttributes = (FileAttributes)(entry.ExternalAttributes & 0xFFFF);
 
-            if (Directory.Exists(destination))
-            {
-                Directory.Delete(destination, recursive: true);
-            }
-            else if (File.Exists(destination))
-            {
-                File.Delete(destination);
-            }
+			if (unixFileType == 0xA000
+				|| (windowsAttributes & FileAttributes.ReparsePoint) != 0)
+			{
+				throw new InvalidDataException(
+					$"Символьные ссылки в обновлении не поддерживаются: {entry.FullName}");
+			}
+		}
+		#endregion
 
-            if (Directory.Exists(entry))
-            {
-                Directory.Move(entry, destination);
-            }
-            else
-            {
-                File.Move(entry, destination);
-            }
-        }
+		#region IUpdateArchiveValidator members
+		/// <inheritdoc />
+		public void ExtractAndPrepare(
+			string zipPath,
+			string stagingDirectory
+		)
+		{
+			ExtractValidatedArchive(zipPath, stagingDirectory);
+			NormalizeStagingDirectory(stagingDirectory);
 
-        var current = exeDirectory;
+			var stagedExe = Path.Combine(
+				stagingDirectory,
+				"AiChatDesktop.exe");
 
-        while (!string.Equals(
-            Path.GetFullPath(current).TrimEnd(Path.DirectorySeparatorChar),
-            stagingFull,
-            StringComparison.OrdinalIgnoreCase))
-        {
-            if (Directory.Exists(current)
-                && !Directory.EnumerateFileSystemEntries(current).Any())
-            {
-                var parent = Path.GetDirectoryName(current);
+			if (!File.Exists(stagedExe))
+			{
+				throw new InvalidOperationException(
+					"После распаковки AiChatDesktop.exe не найден в корне staging.");
+			}
 
-                Directory.Delete(current);
+			var fileVersion = FileVersionInfo.GetVersionInfo(stagedExe);
 
-                if (parent is null)
-                {
-                    break;
-                }
+			_logger.LogInformation(
+				"Подготовлен файл обновления: FileVersion={FileVersion}, ProductVersion={ProductVersion}.",
+				fileVersion.FileVersion,
+				fileVersion.ProductVersion);
 
-                current = parent;
-            }
-            else
-            {
-                break;
-            }
-        }
+			var archiveSettings = Path.Combine(
+				stagingDirectory,
+				UpdateConstants.SettingsFileName);
 
-        if (!File.Exists(Path.Combine(
-            stagingDirectory,
-            "AiChatDesktop.exe")))
-        {
-            throw new InvalidOperationException(
-                "После нормализации AiChatDesktop.exe не оказался в корне staging.");
-        }
-    }
-    #endregion
+			var templateSettings = Path.Combine(
+				stagingDirectory,
+				UpdateConstants.SettingsTemplateFileName);
+
+			if (File.Exists(archiveSettings))
+			{
+				if (File.Exists(templateSettings))
+				{
+					File.Delete(templateSettings);
+				}
+
+				File.Move(
+					archiveSettings,
+					templateSettings);
+			}
+		}
+		#endregion
+	}
 }

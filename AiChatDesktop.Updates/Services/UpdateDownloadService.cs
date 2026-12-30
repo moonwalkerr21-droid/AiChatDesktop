@@ -1,201 +1,238 @@
-﻿using AiChatDesktop.Core.Dto;
+﻿using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using AiChatDesktop.Core.Dto;
 using AiChatDesktop.Core.Interfaces.Updates;
 using AiChatDesktop.Updates.Infrastructure;
 using Microsoft.Extensions.Logging;
-using System.IO;
-using System.Net.Http;
-using System.Security.Cryptography;
 
-namespace AiChatDesktop.Updates.Services;
-
-/// <summary>
-/// Загружает архивы обновлений GitHub Releases и проверяет их целостность.
-/// </summary>
-public sealed class UpdateDownloadService : IUpdateDownloadService
+namespace AiChatDesktop.Updates.Services
 {
-    #region Data
-    private readonly HttpClient _httpClient;
-    private readonly ILogger<UpdateDownloadService> _logger;
-    #endregion
+	/// <summary>
+	/// Загружает архивы обновлений GitHub Releases и проверяет их целостность.
+	/// </summary>
+	public sealed class UpdateDownloadService : IUpdateDownloadService
+	{
+		#region Data
+		#region Fields
+		private readonly HttpClient _httpClient;
 
-    #region .ctor
-    /// <summary>
-    /// Инициализирует сервис загрузки обновлений.
-    /// </summary>
-    /// <param name="httpClient">HTTP-клиент.</param>
-    /// <param name="logger">Логгер.</param>
-    public UpdateDownloadService(
-        HttpClient httpClient,
-        ILogger<UpdateDownloadService> logger)
-    {
-        _httpClient = httpClient;
-        _logger = logger;
-    }
-    #endregion
+		private readonly ILogger<UpdateDownloadService> _logger;
+		#endregion
+		#endregion
 
-    #region Public
-    /// <inheritdoc />
-    public async Task DownloadAsync(
-        GitHubAsset asset,
-        string zipPath,
-        IProgress<double>? progress,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(asset);
+		#region .ctor
+		/// <summary>
+		/// Инициализирует сервис загрузки обновлений.
+		/// </summary>
+		/// <param name="httpClient">HTTP-клиент.</param>
+		/// <param name="logger">Логгер.</param>
+		public UpdateDownloadService(
+			HttpClient httpClient,
+			ILogger<UpdateDownloadService> logger
+		)
+		{
+			_httpClient = httpClient
+				?? throw new ArgumentNullException(nameof(httpClient));
+			_logger = logger
+				?? throw new ArgumentNullException(nameof(logger));
+		}
+		#endregion
 
-        if (!UpdateConstants.IsSafeAssetName(asset.Name)
-            || !UpdateConstants.HasValidSha256Digest(asset.Digest))
-        {
-            throw new InvalidOperationException(
-                "Архив обновления не прошёл предварительную проверку.");
-        }
+		#region Private
+		/// <summary>
+		/// Вычисляет SHA-256 файла.
+		/// </summary>
+		private static async Task<string> ComputeSha256Async(
+			string path,
+			CancellationToken cancellationToken
+		)
+		{
+			using (var sha256 = SHA256.Create())
+			{
+				await using (var stream = File.OpenRead(path))
+				{
+					var hash = await sha256.ComputeHashAsync(
+						stream,
+						cancellationToken)
+						.ConfigureAwait(false);
 
-        if (!UpdateConstants.IsTrustedDownloadUrl(asset.BrowserDownloadUrl))
-        {
-            throw new InvalidOperationException(
-                "URL архива обновления не является доверенной HTTPS-ссылкой GitHub Releases.");
-        }
+					return Convert.ToHexString(hash).ToLowerInvariant();
+				}
+			}
+		}
 
-        if (asset.Size <= 0
-            || asset.Size > UpdateConstants.MaxUpdateArchiveBytes)
-        {
-            throw new InvalidOperationException(
-                "Размер архива обновления недопустим.");
-        }
+		private static void ValidateAsset(GitHubAsset asset)
+		{
+			ArgumentNullException.ThrowIfNull(asset);
 
-        var downloadUri = new Uri(asset.BrowserDownloadUrl!);
+			if (!UpdateConstants.IsSafeAssetName(asset.Name)
+				|| !UpdateConstants.HasValidSha256Digest(asset.Digest))
+			{
+				throw new InvalidOperationException(
+					"Архив обновления не прошёл предварительную проверку.");
+			}
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            downloadUri);
+			if (!UpdateConstants.IsTrustedDownloadUrl(asset.BrowserDownloadUrl))
+			{
+				throw new InvalidOperationException(
+					"URL архива обновления не является доверенной HTTPS-ссылкой GitHub Releases.");
+			}
 
-        request.Headers.UserAgent.ParseAdd("AiChatDesktop");
+			if (asset.Size <= 0
+				|| asset.Size > UpdateConstants.MaxUpdateArchiveBytes)
+			{
+				throw new InvalidOperationException(
+					"Размер архива обновления недопустим.");
+			}
+		}
 
-        using var response = await _httpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken)
-            .ConfigureAwait(false);
+		private static void ValidateResponse(
+			HttpResponseMessage response,
+			GitHubAsset asset
+		)
+		{
+			response.EnsureSuccessStatusCode();
 
-        response.EnsureSuccessStatusCode();
+			var finalUri = response.RequestMessage?.RequestUri;
 
-        var finalUri = response.RequestMessage?.RequestUri;
+			if (finalUri is null || finalUri.Scheme != Uri.UriSchemeHttps)
+			{
+				throw new InvalidOperationException(
+					"Сервер перенаправил загрузку на небезопасный URL.");
+			}
 
-        if (finalUri is null || finalUri.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new InvalidOperationException(
-                "Сервер перенаправил загрузку на небезопасный URL.");
-        }
+			var contentLength = response.Content.Headers.ContentLength;
 
-        var contentLength = response.Content.Headers.ContentLength;
+			if (contentLength.HasValue
+				&& (contentLength.Value > UpdateConstants.MaxUpdateArchiveBytes
+					|| contentLength.Value != asset.Size))
+			{
+				throw new InvalidOperationException(
+					"Размер скачиваемого архива не совпадает с размером релиза GitHub.");
+			}
+		}
 
-        if (contentLength.HasValue
-            && (contentLength.Value > UpdateConstants.MaxUpdateArchiveBytes
-                || contentLength.Value != asset.Size))
-        {
-            throw new InvalidOperationException(
-                "Размер скачиваемого архива не совпадает с размером релиза GitHub.");
-        }
+		private static async Task SaveArchiveAsync(
+			HttpResponseMessage response,
+			GitHubAsset asset,
+			string zipPath,
+			IProgress<double>? progress,
+			CancellationToken cancellationToken
+		)
+		{
+			var directory = Path.GetDirectoryName(zipPath);
 
-        var directory = Path.GetDirectoryName(zipPath);
+			if (string.IsNullOrWhiteSpace(directory))
+			{
+				throw new InvalidOperationException(
+					"Не удалось определить каталог для сохранения обновления.");
+			}
 
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            throw new InvalidOperationException(
-                "Не удалось определить каталог для сохранения обновления.");
-        }
+			Directory.CreateDirectory(directory);
 
-        Directory.CreateDirectory(directory);
+			await using (var source = await response.Content
+				.ReadAsStreamAsync(cancellationToken)
+				.ConfigureAwait(false))
+			await using (var target = new FileStream(
+				zipPath,
+				FileMode.CreateNew,
+				FileAccess.Write,
+				FileShare.None,
+				bufferSize: 81920,
+				options: FileOptions.Asynchronous | FileOptions.WriteThrough))
+			{
+				var buffer = new byte[81920];
+				long totalRead = 0;
+				int read;
 
-        await using (var source = await response.Content
-            .ReadAsStreamAsync(cancellationToken)
-            .ConfigureAwait(false))
-        await using (var target = new FileStream(
-            zipPath,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 81920,
-            options: FileOptions.Asynchronous | FileOptions.WriteThrough))
-        {
-            var buffer = new byte[81920];
-            long totalRead = 0;
-            int read;
+				while ((read = await source.ReadAsync(
+					buffer,
+					cancellationToken)
+					.ConfigureAwait(false)) > 0)
+				{
+					totalRead = checked(totalRead + read);
 
-            while ((read = await source.ReadAsync(
-                buffer,
-                cancellationToken)
-                .ConfigureAwait(false)) > 0)
-            {
-                totalRead = checked(totalRead + read);
+					if (totalRead > UpdateConstants.MaxUpdateArchiveBytes
+						|| totalRead > asset.Size)
+					{
+						throw new InvalidOperationException(
+							"Размер скачиваемого архива превысил допустимый предел.");
+					}
 
-                if (totalRead > UpdateConstants.MaxUpdateArchiveBytes
-                    || totalRead > asset.Size)
-                {
-                    throw new InvalidOperationException(
-                        "Размер скачиваемого архива превысил допустимый предел.");
-                }
+					await target.WriteAsync(
+						buffer.AsMemory(0, read),
+						cancellationToken)
+						.ConfigureAwait(false);
 
-                await target.WriteAsync(
-                    buffer.AsMemory(0, read),
-                    cancellationToken)
-                    .ConfigureAwait(false);
+					progress?.Report((double)totalRead / asset.Size);
+				}
 
-                progress?.Report((double)totalRead / asset.Size);
-            }
+				await target.FlushAsync(cancellationToken)
+					.ConfigureAwait(false);
 
-            await target.FlushAsync(cancellationToken)
-                .ConfigureAwait(false);
+				target.Flush(flushToDisk: true);
 
-            target.Flush(flushToDisk: true);
+				if (totalRead != asset.Size)
+				{
+					throw new InvalidOperationException(
+						"Скачанный архив имеет неполный размер.");
+				}
+			}
+		}
+		#endregion
 
-            if (totalRead != asset.Size)
-            {
-                throw new InvalidOperationException(
-                    "Скачанный архив имеет неполный размер.");
-            }
-        }
+		#region IUpdateDownloadService members
+		/// <inheritdoc />
+		public async Task DownloadAsync(
+			GitHubAsset asset,
+			string zipPath,
+			IProgress<double>? progress,
+			CancellationToken cancellationToken
+		)
+		{
+			ValidateAsset(asset);
 
-        var expectedDigest = asset.Digest!["sha256:".Length..];
+			var downloadUri = new Uri(asset.BrowserDownloadUrl!);
 
-        var actualDigest = await ComputeSha256Async(
-            zipPath,
-            cancellationToken)
-            .ConfigureAwait(false);
+			using (var request = new HttpRequestMessage(
+				HttpMethod.Get,
+				downloadUri))
+			{
+				request.Headers.UserAgent.ParseAdd("AiChatDesktop");
 
-        if (!string.Equals(
-            expectedDigest,
-            actualDigest,
-            StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                "SHA-256 скачанного обновления не совпадает с digest GitHub Releases.");
-        }
+				using (var response = await _httpClient.SendAsync(
+					request,
+					HttpCompletionOption.ResponseHeadersRead,
+					cancellationToken)
+					.ConfigureAwait(false))
+				{
+					ValidateResponse(response, asset);
 
-        _logger.LogInformation(
-            "Архив обновления {AssetName} успешно загружен и прошёл проверку SHA-256.",
-            asset.Name);
-    }
-    #endregion
+					await SaveArchiveAsync(response, asset, zipPath, progress, cancellationToken).ConfigureAwait(false);
 
-    #region Private
-    /// <summary>
-    /// Вычисляет SHA-256 файла.
-    /// </summary>
-    private static async Task<string> ComputeSha256Async(
-        string path,
-        CancellationToken cancellationToken)
-    {
-        using var sha256 = SHA256.Create();
+					var expectedDigest = asset.Digest!["sha256:".Length..];
 
-        await using var stream = File.OpenRead(path);
+					var actualDigest = await ComputeSha256Async(
+						zipPath,
+						cancellationToken)
+						.ConfigureAwait(false);
 
-        var hash = await sha256.ComputeHashAsync(
-            stream,
-            cancellationToken)
-            .ConfigureAwait(false);
+					if (!string.Equals(
+						expectedDigest,
+						actualDigest,
+						StringComparison.OrdinalIgnoreCase))
+					{
+						throw new InvalidOperationException(
+							"SHA-256 скачанного обновления не совпадает с digest GitHub Releases.");
+					}
 
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-    #endregion
+					_logger.LogInformation(
+						"Архив обновления {AssetName} успешно загружен и прошёл проверку SHA-256.",
+						asset.Name);
+				}
+			}
+		}
+		#endregion
+	}
 }

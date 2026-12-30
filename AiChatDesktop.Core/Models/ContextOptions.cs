@@ -1,82 +1,107 @@
 ﻿using LiteDB;
 
-namespace AiChatDesktop.Core.Models;
-
-/// <summary>
-/// Управляет составом отправляемой истории.
-/// </summary>
-public sealed class ContextOptions
+namespace AiChatDesktop.Core.Models
 {
-	#region Data
-	public const string Economy = "Экономный";
-	public const string Balanced = "Сбалансированный";
-	public const string Extended = "Расширенный";
-	public const string Full = "Полный";
-	public const string Custom = "Пользовательский";
-	#endregion
-
-	#region Properties
 	/// <summary>
-	/// Режим формирования запроса.
+	/// Управляет составом отправляемой истории.
 	/// </summary>
-	public string Mode
+	public sealed class ContextOptions
 	{
-		get;
-		set;
-	} = Balanced;
+		#region Data
+		#region Consts
+		/// <summary>
+		/// Ограничивает историю четырьмя последними парами и закреплениями.
+		/// </summary>
+		public const string Economy = "Экономный";
 
-	/// <summary>
-	/// Пользовательский бюджет входных токенов.
-	/// </summary>
-	public int Budget
-	{
-		get;
-		set;
-	} = 32768;
+		/// <summary>
+		/// Задаёт стандартный бюджет с автоцитатами.
+		/// </summary>
+		public const string Balanced = "Сбалансированный";
 
-	/// <summary>
-	/// Количество последних пар сообщений.
-	/// </summary>
-	public int Turns
-	{
-		get;
-		set;
-	} = 12;
+		/// <summary>
+		/// Увеличивает бюджет для объёмных запросов.
+		/// </summary>
+		public const string Extended = "Расширенный";
 
-	/// <summary>
-	/// Добавлять цитаты из предыдущей переписки.
-	/// </summary>
-	public bool Summarize
-	{
-		get;
-		set;
-	} = true;
+		/// <summary>
+		/// Включает всю доступную историю.
+		/// </summary>
+		public const string Full = "Полный";
 
-	/// <summary>
-	/// Идентификаторы закреплённых сообщений.
-	/// </summary>
-	public List<Guid> Pins
-	{
-		get;
-		set;
-	} = new();
+		/// <summary>
+		/// Использует заданные пользователем ограничения.
+		/// </summary>
+		public const string Custom = "Пользовательский";
+		#endregion
+		#endregion
 
-	/// <summary>
-	/// Последняя пара, включённая в ручное сжатие.
-	/// </summary>
-	public Guid? CompactThrough
-	{
-		get;
-		set;
+		#region Properties
+		/// <summary>
+		/// Режим формирования запроса.
+		/// </summary>
+		public string Mode
+		{
+			get;
+			set;
+		} = Balanced;
+
+		/// <summary>
+		/// Пользовательский бюджет входных токенов.
+		/// </summary>
+		public int Budget
+		{
+			get;
+			set;
+		} = 32768;
+
+		/// <summary>
+		/// Количество последних пар сообщений.
+		/// </summary>
+		public int Turns
+		{
+			get;
+			set;
+		} = 12;
+
+		/// <summary>
+		/// Добавлять цитаты из предыдущей переписки.
+		/// </summary>
+		public bool Summarize
+		{
+			get;
+			set;
+		} = true;
+
+		/// <summary>
+		/// Идентификаторы закреплённых сообщений.
+		/// </summary>
+		public List<Guid> Pins
+		{
+			get;
+			set;
+		} = new();
+
+		/// <summary>
+		/// Последняя пара, включённая в ручное сжатие.
+		/// </summary>
+		public Guid? CompactThrough
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
+		/// Возвращает бюджет входных токенов для выбранного режима.
+		/// </summary>
+		[BsonIgnore]
+		public int Limit => Mode switch
+		{
+			Economy => 4096,
+			Balanced => 12288,
+			Extended => 32768,
+			_ => Math.Clamp(Budget, 1024, 2000000)
+		};
+		#endregion
 	}
-
-	[BsonIgnore]
-	public int Limit => Mode switch
-	{
-		Economy => 4096,
-		Balanced => 12288,
-		Extended => 32768,
-		_ => Math.Clamp(Budget, 1024, 2000000)
-	};
-	#endregion
 }

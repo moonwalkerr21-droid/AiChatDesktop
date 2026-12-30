@@ -1,231 +1,249 @@
-﻿using AiChatDesktop.Core.Enums;
-using AiChatDesktop.Core.Models;
-using System.Text;
+﻿using System.Text;
 using System.Windows.Threading;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Infrastructure;
-
-/// <summary>
-/// Собирает фрагменты потокового ответа и ограничивает частоту обновления интерфейса.
-/// </summary>
-internal sealed class MessageStreamUpdateBuffer : IDisposable
+namespace AiChatDesktop.Infrastructure
 {
-    #region Data
-    private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(100);
+	/// <summary>
+	/// Собирает фрагменты потокового ответа и ограничивает частоту обновления интерфейса.
+	/// </summary>
+	internal sealed class MessageStreamUpdateBuffer : IDisposable
+	{
+		#region Data
+		#region Fields
+		private static readonly TimeSpan _flushInterval = TimeSpan.FromMilliseconds(100);
 
-    private readonly object _syncRoot = new();
+		private readonly object _syncRoot = new();
 
-    private readonly Message _message;
-    private readonly Dispatcher _dispatcher;
-    private readonly DispatcherTimer _timer;
+		private readonly Message _message;
 
-    private readonly StringBuilder _contentBuffer = new();
-    private readonly StringBuilder _reasoningBuffer = new();
+		private readonly Dispatcher _dispatcher;
 
-    private bool _isCompleted;
-    #endregion
+		private readonly DispatcherTimer _timer;
 
-    #region .ctor
-    /// <summary>
-    /// Инициализирует буфер потокового ответа.
-    /// </summary>
-    public MessageStreamUpdateBuffer(
-        Message message,
-        Dispatcher dispatcher)
-    {
-        _message = message
-            ?? throw new ArgumentNullException(nameof(message));
+		private readonly StringBuilder _contentBuffer = new();
 
-        _dispatcher = dispatcher
-            ?? throw new ArgumentNullException(nameof(dispatcher));
+		private readonly StringBuilder _reasoningBuffer = new();
 
-        _dispatcher.VerifyAccess();
+		private bool _isCompleted;
+		#endregion
+		#endregion
 
-        _message.BeginStreaming();
+		#region .ctor
+		/// <summary>
+		/// Инициализирует буфер потокового ответа.
+		/// </summary>
+		/// <param name="message">Сообщение чата.</param>
+		/// <param name="dispatcher">Диспетчер потока интерфейса.</param>
+		public MessageStreamUpdateBuffer(
+			Message message,
+			Dispatcher dispatcher
+		)
+		{
+			_message = message
+				?? throw new ArgumentNullException(nameof(message));
 
-        _timer = new DispatcherTimer(
-            DispatcherPriority.Background,
-            _dispatcher)
-        {
-            Interval = FlushInterval
-        };
+			_dispatcher = dispatcher
+				?? throw new ArgumentNullException(nameof(dispatcher));
 
-        _timer.Tick += OnTimerTick;
-        _timer.Start();
-    }
-    #endregion
+			_dispatcher.VerifyAccess();
 
-    #region Public
-    /// <summary>
-    /// Добавляет входящий фрагмент в соответствующий буфер.
-    /// </summary>
-    public void Append(StreamChunk chunk)
-    {
-        ArgumentNullException.ThrowIfNull(chunk);
+			_message.BeginStreaming();
 
-        if (string.IsNullOrEmpty(chunk.Text))
-        {
-            return;
-        }
+			_timer = new DispatcherTimer(
+				DispatcherPriority.Background,
+				_dispatcher)
+			{
+				Interval = _flushInterval
+			};
 
-        lock (_syncRoot)
-        {
-            if (_isCompleted)
-            {
-                return;
-            }
+			_timer.Tick += OnTimerTick;
+			_timer.Start();
+		}
+		#endregion
 
-            if (chunk.Type == StreamChunkType.Reasoning)
-            {
-                _reasoningBuffer.Append(chunk.Text);
-            }
-            else
-            {
-                _contentBuffer.Append(chunk.Text);
-            }
-        }
-    }
+		#region Public
+		/// <summary>
+		/// Добавляет входящий фрагмент в соответствующий буфер.
+		/// </summary>
+		/// <param name="chunk">Фрагмент ответа модели.</param>
+		public void Append(StreamChunk chunk)
+		{
+			ArgumentNullException.ThrowIfNull(chunk);
 
-    /// <summary>
-    /// Немедленно публикует оставшиеся данные и останавливает таймер.
-    /// </summary>
-    public void Complete()
-    {
-        if (_dispatcher.CheckAccess())
-        {
-            CompleteCore();
-            return;
-        }
+			if (string.IsNullOrEmpty(chunk.Text))
+			{
+				return;
+			}
 
-        if (_dispatcher.HasShutdownStarted
-            || _dispatcher.HasShutdownFinished)
-        {
-            DiscardPending();
-            return;
-        }
+			lock (_syncRoot)
+			{
+				if (_isCompleted)
+				{
+					return;
+				}
 
-        try
-        {
-            _dispatcher.Invoke(
-                (Action)CompleteCore,
-                DispatcherPriority.Send);
-        }
-        catch (InvalidOperationException)
-        {
-            DiscardPending();
-        }
-        catch (TaskCanceledException)
-        {
-            DiscardPending();
-        }
-    }
+				if (chunk.Type == StreamChunkType.Reasoning)
+				{
+					_reasoningBuffer.Append(chunk.Text);
+				}
+				else
+				{
+					_contentBuffer.Append(chunk.Text);
+				}
+			}
+		}
 
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        Complete();
-    }
-    #endregion
+		/// <summary>
+		/// Немедленно публикует оставшиеся данные и останавливает таймер.
+		/// </summary>
+		public void Complete()
+		{
+			if (_dispatcher.CheckAccess())
+			{
+				CompleteCore();
+				return;
+			}
 
-    #region Private
-    /// <summary>
-    /// Обрабатывает срабатывание таймера.
-    /// </summary>
-    private void OnTimerTick(object? sender, EventArgs e)
-    {
-        FlushPending();
-    }
+			if (_dispatcher.HasShutdownStarted
+				|| _dispatcher.HasShutdownFinished)
+			{
+				DiscardPending();
+				return;
+			}
 
-    /// <summary>
-    /// Извлекает накопленные данные и обновляет модель сообщения.
-    /// </summary>
-    private void FlushPending()
-    {
-        string content;
-        string reasoning;
+			try
+			{
+				_dispatcher.Invoke(
+					(Action)CompleteCore,
+					DispatcherPriority.Send);
+			}
+			catch (InvalidOperationException)
+			{
+				DiscardPending();
+			}
+			catch (TaskCanceledException)
+			{
+				DiscardPending();
+			}
+		}
+		#endregion
 
-        lock (_syncRoot)
-        {
-            if (_isCompleted)
-            {
-                return;
-            }
+		#region Private
+		/// <summary>
+		/// Обрабатывает срабатывание таймера.
+		/// </summary>
+		private void OnTimerTick(
+			object? sender,
+			EventArgs e
+		)
+		{
+			FlushPending();
+		}
 
-            content = _contentBuffer.ToString();
-            reasoning = _reasoningBuffer.ToString();
+		/// <summary>
+		/// Извлекает накопленные данные и обновляет модель сообщения.
+		/// </summary>
+		private void FlushPending()
+		{
+			string content;
+			string reasoning;
 
-            _contentBuffer.Clear();
-            _reasoningBuffer.Clear();
-        }
+			lock (_syncRoot)
+			{
+				if (_isCompleted)
+				{
+					return;
+				}
 
-        ApplyPending(content, reasoning);
-    }
+				content = _contentBuffer.ToString();
+				reasoning = _reasoningBuffer.ToString();
 
-    /// <summary>
-    /// Применяет накопленные фрагменты к сообщению.
-    /// </summary>
-    private void ApplyPending(string content, string reasoning)
-    {
-        if (!string.IsNullOrEmpty(reasoning))
-        {
-            _message.ReasoningText += reasoning;
-        }
+				_contentBuffer.Clear();
+				_reasoningBuffer.Clear();
+			}
 
-        if (!string.IsNullOrEmpty(content))
-        {
-            _message.AppendStreamingText(content);
-        }
-    }
+			ApplyPending(content, reasoning);
+		}
 
-    /// <summary>
-    /// Завершает потоковую генерацию и публикует оставшиеся фрагменты.
-    /// </summary>
-    private void CompleteCore()
-    {
-        string content;
-        string reasoning;
+		/// <summary>
+		/// Применяет накопленные фрагменты к сообщению.
+		/// </summary>
+		private void ApplyPending(
+			string content,
+			string reasoning
+		)
+		{
+			if (!string.IsNullOrEmpty(reasoning))
+			{
+				_message.ReasoningText += reasoning;
+			}
 
-        lock (_syncRoot)
-        {
-            if (_isCompleted)
-            {
-                return;
-            }
+			if (!string.IsNullOrEmpty(content))
+			{
+				_message.AppendStreamingText(content);
+			}
+		}
 
-            _isCompleted = true;
+		/// <summary>
+		/// Завершает потоковую генерацию и публикует оставшиеся фрагменты.
+		/// </summary>
+		private void CompleteCore()
+		{
+			string content;
+			string reasoning;
 
-            content = _contentBuffer.ToString();
-            reasoning = _reasoningBuffer.ToString();
+			lock (_syncRoot)
+			{
+				if (_isCompleted)
+				{
+					return;
+				}
 
-            _contentBuffer.Clear();
-            _reasoningBuffer.Clear();
-        }
+				_isCompleted = true;
 
-        _timer.Stop();
-        _timer.Tick -= OnTimerTick;
+				content = _contentBuffer.ToString();
+				reasoning = _reasoningBuffer.ToString();
 
-        ApplyPending(content, reasoning);
+				_contentBuffer.Clear();
+				_reasoningBuffer.Clear();
+			}
 
-        _message.CompleteStreaming();
-    }
+			_timer.Stop();
+			_timer.Tick -= OnTimerTick;
 
-    /// <summary>
-    /// Отбрасывает оставшиеся данные после завершения работы Dispatcher.
-    /// </summary>
-    private void DiscardPending()
-    {
-        lock (_syncRoot)
-        {
-            if (_isCompleted)
-            {
-                return;
-            }
+			ApplyPending(content, reasoning);
 
-            _isCompleted = true;
+			_message.CompleteStreaming();
+		}
 
-            _contentBuffer.Clear();
-            _reasoningBuffer.Clear();
-        }
-    }
-    #endregion
+		/// <summary>
+		/// Отбрасывает оставшиеся данные после завершения работы Dispatcher.
+		/// </summary>
+		private void DiscardPending()
+		{
+			lock (_syncRoot)
+			{
+				if (_isCompleted)
+				{
+					return;
+				}
+
+				_isCompleted = true;
+
+				_contentBuffer.Clear();
+				_reasoningBuffer.Clear();
+			}
+		}
+		#endregion
+
+		#region IDisposable members
+		/// <inheritdoc />
+		public void Dispose()
+		{
+			Complete();
+		}
+		#endregion
+	}
 }

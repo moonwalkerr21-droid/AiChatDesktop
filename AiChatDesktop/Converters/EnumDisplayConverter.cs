@@ -1,30 +1,43 @@
-﻿using AiChatDesktop.Core.Enums;
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows.Data;
+using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Converters;
-
-/// <summary>
-/// Конвертер перечислений для отображения в пользовательском интерфейсе.
-/// </summary>
-public class EnumDisplayConverter : IValueConverter
+namespace AiChatDesktop.Converters
 {
-	public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+	/// <summary>
+	/// Конвертер перечислений для отображения в пользовательском интерфейсе.
+	/// </summary>
+	public class EnumDisplayConverter : IValueConverter
 	{
-		return value switch
+		/// <inheritdoc />
+		public object Convert(
+			object value,
+			Type targetType,
+			object parameter,
+			CultureInfo culture
+		)
 		{
-			ApiSourceType.CustomApi => "Свой API",
-			ApiSourceType.ProxyApi => "ProxyAPI (российский шлюз)",
-			ProviderType.Anthropic => "Anthropic Messages API",
-			ProviderType.OpenAiCompatible => "OpenAI-совместимый API",
-			SecretStorageMode.DpapiCurrentUser => "Windows DPAPI (рекомендуется)",
-			SecretStorageMode.PortablePlainText => "Открытый текст (только API-ключ)",
-			_ => value?.ToString() ?? string.Empty
-		};
-	}
+			return value switch
+			{
+				ApiSourceType.CustomApi => "Свой API",
+				ApiSourceType.ProxyApi => "ProxyAPI (российский шлюз)",
+				ProviderType.Anthropic => "Anthropic Messages API",
+				ProviderType.OpenAiCompatible => "OpenAI-совместимый API",
+				SecretStorageMode.DpapiCurrentUser => "Windows DPAPI (рекомендуется)",
+				SecretStorageMode.PortablePlainText => "Открытый текст (только API-ключ)",
+				_ => value?.ToString() ?? string.Empty
+			};
+		}
 
-	public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-	{
-		throw new NotSupportedException();
+		/// <inheritdoc />
+		public object ConvertBack(
+			object value,
+			Type targetType,
+			object parameter,
+			CultureInfo culture
+		)
+		{
+			throw new NotSupportedException();
+		}
 	}
 }

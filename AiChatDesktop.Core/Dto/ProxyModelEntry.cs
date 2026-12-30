@@ -1,29 +1,30 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Core.Dto;
-
-/// <summary>
-/// Одна запись модели из каталога ProxyAPI.
-/// </summary>
-public class ProxyModelEntry
+namespace AiChatDesktop.Core.Dto
 {
 	/// <summary>
-	/// Идентификатор модели.
+	/// Одна запись модели из каталога ProxyAPI.
 	/// </summary>
-	[JsonPropertyName("id")]
-	public string Id
+	public class ProxyModelEntry
 	{
-		get;
-		set;
-	} = string.Empty;
+		/// <summary>
+		/// Идентификатор модели.
+		/// </summary>
+		[JsonPropertyName("id")]
+		public string Id
+		{
+			get;
+			set;
+		} = string.Empty;
 
-	/// <summary>
-	/// Вендор-владелец модели.
-	/// </summary>
-	[JsonPropertyName("owned_by")]
-	public string? OwnedBy
-	{
-		get;
-		set;
+		/// <summary>
+		/// Вендор-владелец модели.
+		/// </summary>
+		[JsonPropertyName("owned_by")]
+		public string? OwnedBy
+		{
+			get;
+			set;
+		}
 	}
 }

@@ -1,45 +1,44 @@
-﻿namespace AiChatDesktop.Core.Models;
-
-/// <summary>
-/// Представляет отдельную часть сообщения.
-/// </summary>
-public sealed class MessagePart
+﻿namespace AiChatDesktop.Core.Models
 {
-	#region Properties
 	/// <summary>
-	/// Признак блока кода.
+	/// Представляет отдельную часть сообщения.
 	/// </summary>
-	public bool IsCode
+	public sealed class MessagePart
 	{
-		get;
-		init;
+		/// <summary>
+		/// Признак блока кода.
+		/// </summary>
+		public bool IsCode
+		{
+			get;
+			init;
+		}
+
+		/// <summary>
+		/// Язык программирования.
+		/// </summary>
+		public string Language
+		{
+			get;
+			init;
+		} = string.Empty;
+
+		/// <summary>
+		/// Содержимое части сообщения.
+		/// </summary>
+		public string Content
+		{
+			get;
+			init;
+		} = string.Empty;
+
+		/// <summary>
+		/// Признак сообщения пользователя.
+		/// </summary>
+		public bool IsUser
+		{
+			get;
+			init;
+		}
 	}
-
-	/// <summary>
-	/// Язык программирования.
-	/// </summary>
-	public string Language
-	{
-		get;
-		init;
-	} = string.Empty;
-
-	/// <summary>
-	/// Содержимое части сообщения.
-	/// </summary>
-	public string Content
-	{
-		get;
-		init;
-	} = string.Empty;
-
-	/// <summary>
-	/// Признак сообщения пользователя.
-	/// </summary>
-	public bool IsUser
-	{
-		get;
-		init;
-	}
-	#endregion
 }

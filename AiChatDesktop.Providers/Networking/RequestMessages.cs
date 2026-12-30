@@ -1,108 +1,179 @@
-﻿using AiChatDesktop.Core.Enums;
+﻿using System.Security;
+using AiChatDesktop.Core.Enums;
 using AiChatDesktop.Core.Exceptions;
 using AiChatDesktop.Core.Interfaces;
 using AiChatDesktop.Core.Models;
-using System.Security;
 
-namespace AiChatDesktop.Providers.Networking;
-
-/// <summary>
-/// Формирует сообщения для отправки API-провайдеру.
-/// </summary>
-internal static class RequestMessages
+namespace AiChatDesktop.Providers.Networking
 {
-	#region Public
 	/// <summary>
-	/// Подготавливает историю сообщений для выбранного API.
+	/// Формирует сообщения для отправки API-провайдеру.
 	/// </summary>
-	public static List<object> Build(
-		IReadOnlyList<Message> history,
-		string model,
-		ChatEndpoint endpoint,
-		AppSettings settings,
-		IModelCapabilitiesService capabilities,
-		IChatStorageService storage,
-		CancellationToken token)
+	internal static class RequestMessages
 	{
-		var anthropic = endpoint == ChatEndpoint.Anthropic;
-
-		var provider = anthropic
-			? ProviderType.Anthropic
-			: ProviderType.OpenAiCompatible;
-
-		var result = new List<object>(history.Count);
-
-		var cacheUsed = false;
-
-		for (var i = 0; i < history.Count; i++)
+		#region Public
+		/// <summary>
+		/// Подготавливает историю сообщений для выбранного API.
+		/// </summary>
+		/// <param name="history">История сообщений.</param>
+		/// <param name="model">Идентификатор модели.</param>
+		/// <param name="endpoint">Конечная точка API.</param>
+		/// <param name="settings">Настройки подключения.</param>
+		/// <param name="capabilities">Сервис проверки возможностей моделей.</param>
+		/// <param name="storage">Хранилище чатов.</param>
+		/// <param name="cancellationToken">Токен отмены.</param>
+		public static List<object> Build(
+			IReadOnlyList<Message> history,
+			string model,
+			ChatEndpoint endpoint,
+			AppSettings settings,
+			IModelCapabilitiesService capabilities,
+			IChatStorageService storage,
+			CancellationToken cancellationToken
+		)
 		{
-			token.ThrowIfCancellationRequested();
+			var anthropic = endpoint == ChatEndpoint.Anthropic;
 
-			var message = history[i];
+			var provider = anthropic
+				? ProviderType.Anthropic
+				: ProviderType.OpenAiCompatible;
 
-			var user = message.Role == MessageRole.User;
+			var result = new List<object>(history.Count);
 
-			var current = user && i == history.Count - 1;
+			var cacheUsed = false;
 
-			var blocks = new List<object>();
-
-			var texts = new List<string>();
-
-			var omitted = false;
-
-			foreach (var file in message.Attachments)
+			for (var i = 0; i < history.Count; i++)
 			{
-				token.ThrowIfCancellationRequested();
+				cancellationToken.ThrowIfCancellationRequested();
 
-				if (!file.IsImage)
-				{
-					var name = SecurityElement.Escape(file.FileName);
+				var message = history[i];
 
-					texts.Add(
-						$"<file name=\"{name}\">\n{file.Content}\n</file>");
+				var isUser = message.Role == MessageRole.User;
 
-					continue;
-				}
+				var isCurrent = isUser && i == history.Count - 1;
 
-				if (!current)
-				{
-					omitted = true;
-					continue;
-				}
-
-				if (!capabilities.SupportsVision(
-						model,
-						provider,
-						settings.ApiSource)
-					|| (settings.ApiSource == ApiSourceType.CustomApi
-						&& settings.CustomApiFormat != provider))
-				{
-					throw new ApiException(
-						$"Для модели «{model}» и выбранного API не настроен Vision.");
-				}
-
-				blocks.Add(ImageBlock(
-					file,
-					message.ChatId,
+				var (blocks, texts) = ReadAttachments(
+					message,
+					isCurrent,
+					model,
+					provider,
 					endpoint,
+					settings,
+					capabilities,
 					storage,
-					token));
-			}
+					cancellationToken);
 
-			if (omitted)
-			{
-				texts.Add("[Изображения из истории не переданы.]");
-			}
-
-			if (anthropic && texts.Count > 0)
-			{
-				var files = string.Join("\n\n", texts);
-
-				if (!cacheUsed
-					&& message.Attachments.Any(
-						attachment => !attachment.IsImage))
+				if (anthropic && texts.Count > 0)
 				{
-					blocks.Add(new
+					cacheUsed = AddAttachmentText(message, texts, blocks, cacheUsed);
+				}
+
+				if (!string.IsNullOrWhiteSpace(message.Text))
+				{
+					texts.Add(message.Text);
+				}
+
+				var text = string.Join("\n\n", texts);
+
+				if (text.Length == 0 && blocks.Count == 0)
+				{
+					if (isCurrent)
+					{
+						throw new ApiException(
+							"Сообщение не содержит текста или вложений.");
+					}
+
+					continue;
+				}
+
+				var role = isUser
+					? "user"
+					: "assistant";
+
+				AddMessage(result, blocks, text, role, endpoint);
+			}
+
+			return result;
+		}
+		#endregion
+
+		#region Private
+		/// <summary>
+		/// Формирует блок изображения для конкретного API.
+		/// </summary>
+		private static object ImageBlock(
+			Attachment file,
+			Guid chatId,
+			ChatEndpoint endpoint,
+			IChatStorageService storage,
+			CancellationToken cancellationToken
+		)
+		{
+			if (file.MediaType is not ("image/png" or "image/jpeg")
+				|| file.ImageId is not Guid id)
+			{
+				throw new ApiException(
+					"Некорректный формат изображения.");
+			}
+
+			var bytes = file.PendingImage
+				?? storage.ReadImage(chatId, id);
+
+			cancellationToken.ThrowIfCancellationRequested();
+
+			if (bytes.Length is <= 0 or > Attachment.MaxImageBytes
+				|| bytes.Length != file.SizeBytes)
+			{
+				throw new ApiException(
+					"Размер изображения не совпадает с данными вложения.");
+			}
+
+			if (endpoint == ChatEndpoint.Anthropic)
+			{
+				return new
+				{
+					type = "image",
+					source = new
+					{
+						type = "base64",
+						media_type = file.MediaType,
+						data = bytes
+					}
+				};
+			}
+
+			var url = $"data:{file.MediaType};base64,{Convert.ToBase64String(bytes)}";
+
+			return endpoint == ChatEndpoint.Responses
+				? new
+				{
+					type = "input_image",
+					image_url = url
+				}
+				: new
+				{
+					type = "image_url",
+					image_url = new
+					{
+						url
+					}
+				};
+		}
+
+		private static bool AddAttachmentText(
+			Message message,
+			List<string> texts,
+			List<object> blocks,
+			bool cacheUsed
+		)
+		{
+			var files = string.Join("\n\n", texts);
+
+			if (!cacheUsed
+				&& message.Attachments.Any(
+					attachment => !attachment.IsImage))
+			{
+				blocks.Add(new
 					{
 						type = "text",
 						text = files,
@@ -112,51 +183,39 @@ internal static class RequestMessages
 						}
 					});
 
-					cacheUsed = true;
-				}
-				else
-				{
-					blocks.Add(new
+				cacheUsed = true;
+			}
+			else
+			{
+				blocks.Add(new
 					{
 						type = "text",
 						text = files
 					});
-				}
-
-				texts.Clear();
 			}
 
-			if (!string.IsNullOrWhiteSpace(message.Text))
-			{
-				texts.Add(message.Text);
-			}
+			texts.Clear();
+			return cacheUsed;
+		}
 
-			var text = string.Join("\n\n", texts);
-
-			if (text.Length == 0 && blocks.Count == 0)
-			{
-				if (current)
-				{
-					throw new ApiException(
-						"Сообщение не содержит текста или вложений.");
-				}
-
-				continue;
-			}
-
-			var role = user
-				? "user"
-				: "assistant";
-
+		private static void AddMessage(
+			List<object> result,
+			List<object> blocks,
+			string text,
+			string role,
+			ChatEndpoint endpoint
+		)
+		{
+			var anthropic = endpoint == ChatEndpoint.Anthropic;
 			if (!anthropic && blocks.Count == 0)
 			{
 				result.Add(new
-				{
-					role,
-					content = text
-				});
+					{
+						role,
+						content = text
+					});
 
-				continue;
+				return;
 			}
 
 			if (text.Length > 0)
@@ -175,76 +234,86 @@ internal static class RequestMessages
 			}
 
 			result.Add(new
-			{
-				role,
-				content = blocks
-			});
-		}
-
-		return result;
-	}
-	#endregion
-
-	#region Private
-	/// <summary>
-	/// Формирует блок изображения для конкретного API.
-	/// </summary>
-	private static object ImageBlock(
-		Attachment file,
-		Guid chatId,
-		ChatEndpoint endpoint,
-		IChatStorageService storage,
-		CancellationToken token)
-	{
-		if (file.MediaType is not ("image/png" or "image/jpeg")
-			|| file.ImageId is not Guid id)
-		{
-			throw new ApiException(
-				"Некорректный формат изображения.");
-		}
-
-		var bytes = file.PendingImage
-					?? storage.ReadImage(chatId, id);
-
-		token.ThrowIfCancellationRequested();
-
-		if (bytes.Length is <= 0 or > Attachment.MaxImageBytes
-			|| bytes.Length != file.SizeBytes)
-		{
-			throw new ApiException(
-				"Размер изображения не совпадает с данными вложения.");
-		}
-
-		if (endpoint == ChatEndpoint.Anthropic)
-		{
-			return new
-			{
-				type = "image",
-				source = new
 				{
-					type = "base64",
-					media_type = file.MediaType,
-					data = bytes
-				}
-			};
+					role,
+					content = blocks
+				});
 		}
 
-		var url = $"data:{file.MediaType};base64,{Convert.ToBase64String(bytes)}";
-
-		return endpoint == ChatEndpoint.Responses
-			? new
+		private static void EnsureVision(
+			IModelCapabilitiesService capabilities,
+			string model,
+			ProviderType provider,
+			AppSettings settings
+		)
+		{
+			if (!capabilities.SupportsVision(
+				model,
+				provider,
+				settings.ApiSource)
+				|| (settings.ApiSource == ApiSourceType.CustomApi
+					&& settings.CustomApiFormat != provider))
 			{
-				type = "input_image",
-				image_url = url
+				throw new ApiException(
+					$"Для модели «{model}» и выбранного API не настроен Vision.");
 			}
-			: new
+		}
+
+		private static (List<object> Blocks, List<string> Texts) ReadAttachments(
+			Message message,
+			bool isCurrent,
+			string model,
+			ProviderType provider,
+			ChatEndpoint endpoint,
+			AppSettings settings,
+			IModelCapabilitiesService capabilities,
+			IChatStorageService storage,
+			CancellationToken cancellationToken
+		)
+		{
+			var blocks = new List<object>();
+
+			var texts = new List<string>();
+
+			var omitted = false;
+
+			foreach (var file in message.Attachments)
 			{
-				type = "image_url",
-				image_url = new
+				cancellationToken.ThrowIfCancellationRequested();
+
+				if (!file.IsImage)
 				{
-					url
+					var name = SecurityElement.Escape(file.FileName);
+
+					texts.Add(
+						$"<file name=\"{name}\">\n{file.Content}\n</file>");
+
+					continue;
 				}
-			};
+
+				if (!isCurrent)
+				{
+					omitted = true;
+					continue;
+				}
+
+				EnsureVision(capabilities, model, provider, settings);
+
+				blocks.Add(ImageBlock(
+					file,
+					message.ChatId,
+					endpoint,
+					storage,
+					cancellationToken));
+			}
+
+			if (omitted)
+			{
+				texts.Add("[Изображения из истории не переданы.]");
+			}
+
+			return (blocks, texts);
+		}
+		#endregion
 	}
-	#endregion
 }
