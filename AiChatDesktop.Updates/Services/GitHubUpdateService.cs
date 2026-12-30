@@ -1,12 +1,13 @@
-﻿using AiChatDesktop.Models.Dto.Updates;
-using AiChatDesktop.Models.Updates;
-using AiChatDesktop.Services.Interfaces.Updates;
+﻿using AiChatDesktop.Core.Dto;
+using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Updates.Infrastructure;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 
-namespace AiChatDesktop.Services.Updates;
+namespace AiChatDesktop.Updates.Services;
 
 /// <summary>
 /// Получает информацию о последних стабильных релизах GitHub.

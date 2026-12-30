@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Enums;
+﻿namespace AiChatDesktop.Core.Enums;
 
 /// <summary>
 /// Способ хранения API-ключа в пользовательском settings.json.

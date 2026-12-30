@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Providers.Anthropic;
+﻿namespace AiChatDesktop.Providers.Constants;
 
 /// <summary>
 /// Константы, специфичные для Anthropic Messages API.

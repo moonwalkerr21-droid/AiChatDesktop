@@ -1,6 +1,6 @@
 ﻿using System.IO;
 
-namespace AiChatDesktop.Services.Updates;
+namespace AiChatDesktop.Updates.Infrastructure;
 
 /// <summary>
 /// Содержит общие константы и проверки для механизма обновлений.

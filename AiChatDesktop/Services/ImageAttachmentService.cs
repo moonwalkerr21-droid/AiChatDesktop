@@ -1,10 +1,10 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace AiChatDesktop.Services.Images;
+namespace AiChatDesktop.Services;
 
 /// <summary>
 /// Подготовка фотографий и скриншотов для истории и отправки модели.

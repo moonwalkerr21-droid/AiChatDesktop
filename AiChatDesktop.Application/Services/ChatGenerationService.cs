@@ -1,11 +1,11 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
-using AiChatDesktop.Services.Context;
+﻿using AiChatDesktop.Application.Context;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using System.Runtime.CompilerServices;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Application.Services;
 
 /// <summary>
 /// Отвечает за потоковую генерацию ответов ассистента.

@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Models.Dto.Proxy;
+namespace AiChatDesktop.Core.Dto;
 
 /// <summary>
 /// Информация о модели, полученная из каталога ProxyAPI.

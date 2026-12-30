@@ -1,6 +1,6 @@
 ﻿using LiteDB;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Storage.Persistence;
 
 /// <summary>
 /// Переносит встроенные сообщения в отдельную коллекцию, сохраняя исходный BSON.

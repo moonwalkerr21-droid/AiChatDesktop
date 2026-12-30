@@ -1,6 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 
-namespace AiChatDesktop.Infrastructure;
+namespace AiChatDesktop.Storage.Security;
 
 /// <summary>
 /// Буфер Windows DPAPI.

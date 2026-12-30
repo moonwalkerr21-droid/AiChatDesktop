@@ -1,16 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using AiChatDesktop.Themes;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 
-namespace AiChatDesktop.Views
+namespace AiChatDesktop.Views.Dialogs
 {
     /// <summary>
     /// Логика взаимодействия для InputDialog.xaml
@@ -22,6 +13,7 @@ namespace AiChatDesktop.Views
         public InputDialog(string prompt, string initialValue)
         {
             InitializeComponent();
+            DialogAppearance.UseDarkCaption(this);
             PromptTextBlock.Text = prompt;
             ValueTextBox.Text = initialValue;
             Loaded += (_, _) => { ValueTextBox.Focus(); ValueTextBox.SelectAll(); };

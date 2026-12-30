@@ -1,14 +1,14 @@
-﻿using AiChatDesktop.Infrastructure.Networking;
-using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Models;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Providers;
+namespace AiChatDesktop.Providers.Networking;
 
 /// <summary>
 /// Общий HTTP-транспорт API-провайдеров.

@@ -1,10 +1,11 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Storage.Persistence;
 using LiteDB;
 using System.IO;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Storage.Services;
 
 /// <summary>
 /// Сохраняет историю и изображения в одной транзакции LiteDB.

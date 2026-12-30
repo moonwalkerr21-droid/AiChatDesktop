@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Updates;
+﻿namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Содержит информацию о текущем состоянии установки обновления.

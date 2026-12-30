@@ -1,7 +1,8 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 using System.Text;
 
-namespace AiChatDesktop.Providers.Anthropic.Infrastructure;
+namespace AiChatDesktop.Providers.Streaming;
 
 /// <summary>
 /// Инкрементально разделяет обычный текст и legacy-фрагменты.

@@ -1,9 +1,10 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+﻿using AiChatDesktop.Core.Enums;
+using CommunityToolkit.Mvvm.ComponentModel;
 using LiteDB;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Представляет сообщение чата.

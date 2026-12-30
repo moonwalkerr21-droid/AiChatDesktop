@@ -1,12 +1,12 @@
-﻿using AiChatDesktop.Infrastructure;
-using AiChatDesktop.Models;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Providers.Anthropic.Infrastructure;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Providers.Networking;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 
-namespace AiChatDesktop.Providers;
+namespace AiChatDesktop.Providers.Streaming;
 
 /// <summary>
 /// Читает потоковые ответы API-провайдеров.

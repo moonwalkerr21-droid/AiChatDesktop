@@ -1,14 +1,15 @@
-﻿using AiChatDesktop.Infrastructure.Networking;
-using AiChatDesktop.Models;
-using AiChatDesktop.Models.Dto.Proxy;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Application.Services;
+using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Dto;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Providers.Networking;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Text.Json;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Providers.Services;
 
 /// <summary>
 /// Реализация <see cref="IProxyCatalogService"/>.

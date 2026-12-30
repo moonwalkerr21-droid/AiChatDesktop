@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Конфигурация возможностей моделей.

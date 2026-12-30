@@ -1,12 +1,12 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Dto.Proxy;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Dto;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 
-namespace AiChatDesktop.ViewModels;
+namespace AiChatDesktop.ViewModels.Dialogs;
 
 /// <summary>
 /// ViewModel диалога создания нового чата.

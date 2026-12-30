@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Application.Services;
 
 /// <summary>
 /// Содержит правила поддержки моделей и вендоров ProxyAPI.

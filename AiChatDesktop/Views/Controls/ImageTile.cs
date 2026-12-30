@@ -1,5 +1,5 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Services.Images;
+﻿using AiChatDesktop.Core.Models;
+using AiChatDesktop.Services;
 using AiChatDesktop.ViewModels;
 using AiChatDesktop.Views.Dialogs;
 using System.Windows;

@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Dto.Updates;
+﻿using AiChatDesktop.Core.Dto;
 
-namespace AiChatDesktop.Services.Interfaces.Updates;
+namespace AiChatDesktop.Core.Interfaces.Updates;
 
 /// <summary>
 /// Предоставляет операции загрузки и проверки архивов обновлений.

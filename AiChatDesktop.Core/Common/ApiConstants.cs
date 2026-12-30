@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models;
+﻿namespace AiChatDesktop.Core.Common;
 
 /// <summary>
 /// Общие константы приложения.

@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Updates;
+﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Services.Interfaces.Updates;
+namespace AiChatDesktop.Core.Interfaces.Updates;
 
 /// <summary>
 /// Предоставляет операции получения информации о релизах GitHub.

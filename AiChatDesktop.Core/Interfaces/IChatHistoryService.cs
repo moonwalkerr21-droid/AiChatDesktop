@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Предоставляет операции изменения и сохранения истории чатов.

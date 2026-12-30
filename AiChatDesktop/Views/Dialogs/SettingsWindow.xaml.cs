@@ -1,11 +1,12 @@
-﻿using AiChatDesktop.ViewModels;
+﻿using AiChatDesktop.Themes;
+using AiChatDesktop.ViewModels.Dialogs;
 using System.ComponentModel;
 using System.Windows;
 
-namespace AiChatDesktop.Views;
+namespace AiChatDesktop.Views.Dialogs;
 
 /// <summary>
-/// Логика окна настроек,.
+/// Логика окна настроек.
 /// </summary>
 public partial class SettingsWindow : Window
 {
@@ -14,6 +15,7 @@ public partial class SettingsWindow : Window
 	public SettingsWindow(SettingsViewModel viewModel)
 	{
 		InitializeComponent();
+		DialogAppearance.UseDarkCaption(this);
 
 		_viewModel = viewModel;
 		DataContext = viewModel;

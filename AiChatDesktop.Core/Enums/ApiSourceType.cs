@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Enums;
+﻿namespace AiChatDesktop.Core.Enums;
 
 /// <summary>
 /// Источник API: собственный сервер пользователя либо ProxyAPI.

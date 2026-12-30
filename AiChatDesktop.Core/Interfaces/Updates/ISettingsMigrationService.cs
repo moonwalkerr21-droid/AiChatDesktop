@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Services.Interfaces;
+﻿namespace AiChatDesktop.Core.Interfaces.Updates;
 
 /// <summary>
 /// Предоставляет операции миграции пользовательских настроек.

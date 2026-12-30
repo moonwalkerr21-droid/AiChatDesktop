@@ -1,4 +1,5 @@
-﻿<Window x:Class="AiChatDesktop.Views.Dialogs.UpdateAvailableWindow"
+﻿<Window xmlns:motion="clr-namespace:AiChatDesktop.Themes"
+        x:Class="AiChatDesktop.Views.Dialogs.UpdateAvailableWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -12,7 +13,9 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        FontFamily="{StaticResource AppFontFamily}"
+        Foreground="{StaticResource TextPrimaryBrush}">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="44"
@@ -33,7 +36,7 @@
         </Style>
     </Window.Resources>
 
-    <Border Background="{StaticResource BackgroundBrush}"
+    <Border motion:Motion.Reveal="True" Background="{StaticResource BackgroundBrush}"
             BorderBrush="{StaticResource BorderBrush}"
             BorderThickness="1"
             CornerRadius="10">
@@ -56,7 +59,7 @@
                                Height="20"
                                Margin="0,0,9,0"/>
 
-                        <TextBlock Text="AiChatDesktop"
+                        <TextBlock Text="НейроФордж"
                                    Foreground="{StaticResource TextPrimaryBrush}"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
@@ -109,13 +112,13 @@
             <DockPanel Margin="26">
 
                 <StackPanel DockPanel.Dock="Top">
-                    <Border Background="#20FF6B00"
+                    <Border Background="{StaticResource SoftAccentBrush}"
                             CornerRadius="6"
                             Padding="9,5"
                             HorizontalAlignment="Left"
                             Margin="0,0,0,8">
 
-                        <TextBlock Text="NEW VERSION"
+                        <TextBlock Text="ОБНОВЛЕНИЕ"
                                    Foreground="{StaticResource AccentBrush}"
                                    FontSize="10"
                                    FontWeight="Bold"/>
@@ -126,7 +129,7 @@
                                FontSize="25"
                                FontWeight="SemiBold"/>
 
-                    <TextBlock Text="Обнови приложение, чтобы получить последние изменения."
+                    <TextBlock Text="Обновите приложение, чтобы получить последние изменения."
                                Foreground="{StaticResource TextSecondaryBrush}"
                                FontSize="13"
                                Margin="0,5,0,20"/>
@@ -158,7 +161,7 @@
 
                             <TextBlock Grid.Column="1"
                                        Text="→"
-                                       Foreground="{StaticResource NeonCyanBrush}"
+                                       Foreground="{StaticResource VioletBrush}"
                                        FontSize="25"
                                        VerticalAlignment="Center"
                                        Margin="18,0"/>
@@ -170,7 +173,7 @@
                                 <TextBlock Text="{Binding AvailableVersionText}"
                                            FontSize="23"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource NeonCyanBrush}"
+                                           Foreground="{StaticResource VioletBrush}"
                                            Margin="0,6,0,0"/>
                             </StackPanel>
                         </Grid>

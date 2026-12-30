@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Services.Interfaces;
+﻿namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Сервис диалогов открытия и сохранения файлов.

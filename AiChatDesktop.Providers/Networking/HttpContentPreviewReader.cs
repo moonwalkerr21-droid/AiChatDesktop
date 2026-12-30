@@ -2,7 +2,7 @@
 using System.Net.Http;
 using System.Text;
 
-namespace AiChatDesktop.Infrastructure.Networking;
+namespace AiChatDesktop.Providers.Networking;
 
 /// <summary>
 /// Предоставляет возможность чтения ограниченного фрагмента HTTP-ответа.

@@ -1,5 +1,6 @@
 ﻿<UserControl x:Class="AiChatDesktop.Views.Controls.PromptInputControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:motion="clr-namespace:AiChatDesktop.Themes"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:AiChatDesktop.Views.Controls"
              xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit">
@@ -23,9 +24,10 @@
         <Style x:Key="SearchToggleStyle"
                TargetType="ToggleButton">
 
+            <Setter Property="motion:Motion.Interactive" Value="True"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource ButtonEdgeBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -57,7 +59,7 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd"
                                         Property="Background"
-                                        Value="#1F3A5F"/>
+                                        Value="{StaticResource SoftAccentBrush}"/>
                                 <Setter TargetName="Bd"
                                         Property="BorderBrush"
                                         Value="{StaticResource AccentBrush}"/>
@@ -105,7 +107,7 @@
     </UserControl.Resources>
 
     <Border Background="{StaticResource BackgroundBrush}"
-            Padding="24,16">
+            Padding="20,10,20,20">
 
         <Grid AllowDrop="True"
               PreviewDragOver="OnDragOver"
@@ -135,21 +137,21 @@
 
                 <Border Background="{StaticResource InputBackgroundBrush}"
                         BorderThickness="1"
-                        CornerRadius="16"
-                        Padding="12,8"
+                        CornerRadius="21"
+                        Padding="12,8,12,12"
                         MouseLeftButtonDown="OnInputClick">
 
                     <Border.Style>
                         <Style TargetType="Border">
 
                             <Setter Property="BorderBrush"
-                                    Value="{StaticResource BorderBrush}"/>
+                                    Value="{StaticResource ButtonEdgeBrush}"/>
 
                             <Style.Triggers>
                                 <Trigger Property="IsKeyboardFocusWithin"
                                          Value="True">
                                     <Setter Property="BorderBrush"
-                                            Value="{StaticResource AccentBrush}"/>
+                                            Value="{StaticResource FocusStroke}"/>
                                 </Trigger>
                             </Style.Triggers>
 
@@ -158,7 +160,7 @@
 
                     <StackPanel>
 
-                        <ScrollViewer MaxHeight="156"
+                        <ScrollViewer MaxHeight="122"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
 
@@ -222,7 +224,7 @@
 
                         </ScrollViewer>
 
-                        <Grid MinHeight="52">
+                        <Grid MinHeight="54" Margin="9,0">
 
                             <avalon:TextEditor x:Name="Editor"
                                                VerticalAlignment="Center"
@@ -238,8 +240,8 @@
                                                PreviewKeyDown="OnEditorKeyDown"/>
 
                             <TextBlock x:Name="Hint"
-                                       Text="Сообщение для ИИ"
-                                       Margin="18,0,0,0"
+                                       Text="Напишите сообщение…"
+                                       Margin="0"
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"
                                        FontSize="16"
@@ -247,144 +249,129 @@
 
                         </Grid>
 
-                    </StackPanel>
+                        <DockPanel Margin="0,6,0,0" LastChildFill="True">
 
+                            <Grid DockPanel.Dock="Right"
+                                  Width="38"
+                                  Height="38"
+                                  Margin="6,0,0,0">
+
+                                <Button Command="{Binding CancelCommand}" Background="{StaticResource SoftAccentBrush}"
+                                        Style="{StaticResource BaseButtonStyle}"
+                                        Padding="0"
+                                        ToolTip="Остановить ответ"
+                                        AutomationProperties.Name="Остановить ответ"
+                                        Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}">
+
+                                    <Border Width="12"
+                                            Height="12"
+                                            Background="{StaticResource AccentBrush}"
+                                            CornerRadius="2"/>
+
+                                </Button>
+
+                                <Button x:Name="SendButton"
+                                        Click="OnSend"
+                                        Padding="0"
+                                        ToolTip="Отправить сообщение (Enter)"
+                                        AutomationProperties.Name="Отправить сообщение">
+
+                                    <Button.Style>
+                                        <Style TargetType="Button"
+                                               BasedOn="{StaticResource AccentButtonStyle}">
+
+                                            <Style.Triggers>
+
+                                                <DataTrigger Binding="{Binding IsGenerating}"
+                                                             Value="True">
+                                                    <Setter Property="Visibility"
+                                                            Value="Collapsed"/>
+                                                </DataTrigger>
+
+                                                <Trigger Property="IsEnabled"
+                                                         Value="False">
+                                                    <Setter Property="Opacity"
+                                                            Value="0.5"/>
+                                                </Trigger>
+
+                                            </Style.Triggers>
+
+                                        </Style>
+                                    </Button.Style>
+
+                                    <Path Data="M 1,8 L 8,1 L 15,8 M 8,1 L 8,16"
+                                          Stroke="{StaticResource InkBrush}"
+                                          StrokeThickness="2.3"
+                                          StrokeLineJoin="Round"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"/>
+
+                                </Button>
+
+                            </Grid>
+
+                            <local:ContextButton Tag="{Binding ElementName=Editor}"
+                                                 DockPanel.Dock="Right"
+                                                 Style="{StaticResource QuietButtonStyle}"
+                                                 Padding="7,6" FontSize="12"
+                                                 VerticalAlignment="Center"
+                                                 AutomationProperties.Name="Настроить контекст"/>
+
+                            <WrapPanel HorizontalAlignment="Left"
+                                       VerticalAlignment="Center">
+
+                                <Button x:Name="AttachButton"
+                                        Click="OnAttach"
+                                        Style="{StaticResource QuietButtonStyle}"
+                                        Padding="8,7"
+                                        Margin="0,2,6,2"
+                                        ToolTip="Добавить текст, PNG или JPEG">
+
+                                    <StackPanel Orientation="Horizontal">
+
+                                        <Path Data="M 17,8 L 9,16 A 5,5 0 0 1 2,9 L 10,1 A 3.5,3.5 0 0 1 15,6 L 7,14 A 2,2 0 0 1 4,11 L 11,4"
+                                              Stroke="{StaticResource AccentBrush}"
+                                              StrokeThickness="1.6"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              VerticalAlignment="Center"
+                                              Margin="0,0,8,0"/>
+
+                                        <TextBlock x:Name="AttachLabel"
+                                                   Text="Добавить файл"
+                                                   VerticalAlignment="Center"/>
+
+                                    </StackPanel>
+
+                                </Button>
+
+                                <ToggleButton Style="{StaticResource SearchToggleStyle}"
+                                              Margin="0,2"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Поиск в интернете"
+                                              AutomationProperties.Name="Поиск в интернете"
+                                              IsChecked="{Binding IsWebSearchEnabled}"
+                                              Visibility="{Binding IsWebSearchSupported, Converter={StaticResource BoolToVisibility}}">
+
+                                    <StackPanel Orientation="Horizontal">
+
+                                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                              StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,7,0"
+                                              Data="M0,8 A8,8 0 1 1 16,8 A8,8 0 1 1 0,8 M0,8 H16 M8,0 C2,4 2,12 8,16 C14,12 14,4 8,0"/>
+
+                                        <TextBlock Text="Поиск"
+                                                   FontSize="13"
+                                                   VerticalAlignment="Center"/>
+
+                                    </StackPanel>
+
+                                </ToggleButton>
+
+                            </WrapPanel>
+
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
-
-                <DockPanel Margin="0,12,0,0">
-
-                    <Grid DockPanel.Dock="Right"
-                          Width="36"
-                          Height="36"
-                          Margin="12,0,0,0">
-
-                        <Button Command="{Binding CancelCommand}"
-                                Style="{StaticResource BaseButtonStyle}"
-                                Padding="0"
-                                ToolTip="Остановить ответ"
-                                AutomationProperties.Name="Остановить ответ"
-                                Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibility}}">
-
-                            <Border Width="12"
-                                    Height="12"
-                                    Background="{StaticResource AccentBrush}"
-                                    CornerRadius="2"/>
-
-                        </Button>
-
-                        <Button x:Name="SendButton"
-                                Click="OnSend"
-                                Padding="0"
-                                ToolTip="Отправить сообщение (Enter)"
-                                AutomationProperties.Name="Отправить сообщение">
-
-                            <Button.Style>
-                                <Style TargetType="Button"
-                                       BasedOn="{StaticResource AccentButtonStyle}">
-
-                                    <Style.Triggers>
-
-                                        <DataTrigger Binding="{Binding IsGenerating}"
-                                                     Value="True">
-                                            <Setter Property="Visibility"
-                                                    Value="Collapsed"/>
-                                        </DataTrigger>
-
-                                        <Trigger Property="IsEnabled"
-                                                 Value="False">
-                                            <Setter Property="Opacity"
-                                                    Value="0.5"/>
-                                        </Trigger>
-
-                                    </Style.Triggers>
-
-                                </Style>
-                            </Button.Style>
-
-                            <Path Data="M 1,8 L 8,1 L 15,8 M 8,1 L 8,16"
-                                  Stroke="White"
-                                  StrokeThickness="2.3"
-                                  StrokeLineJoin="Round"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"/>
-
-                        </Button>
-
-                    </Grid>
-
-                    <WrapPanel DockPanel.Dock="Right"
-                               VerticalAlignment="Center">
-
-                        <Button x:Name="AttachButton"
-                                Click="OnAttach"
-                                Style="{StaticResource BaseButtonStyle}"
-                                Padding="12,7"
-                                Margin="0,2,10,2"
-                                ToolTip="Добавить текст, PNG или JPEG">
-
-                            <StackPanel Orientation="Horizontal">
-
-                                <Path Data="M 17,8 L 9,16 A 5,5 0 0 1 2,9 L 10,1 A 3.5,3.5 0 0 1 15,6 L 7,14 A 2,2 0 0 1 4,11 L 11,4"
-                                      Stroke="{StaticResource AccentBrush}"
-                                      StrokeThickness="1.6"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      VerticalAlignment="Center"
-                                      Margin="0,0,8,0"/>
-
-                                <TextBlock x:Name="AttachLabel"
-                                           Text="Добавить файл"
-                                           VerticalAlignment="Center"/>
-
-                            </StackPanel>
-
-                        </Button>
-
-                        <ToggleButton Style="{StaticResource SearchToggleStyle}"
-                                      Margin="0,2"
-                                      VerticalAlignment="Center"
-                                      IsChecked="{Binding IsWebSearchEnabled}"
-                                      Visibility="{Binding IsWebSearchSupported, Converter={StaticResource BoolToVisibility}}">
-
-                            <StackPanel Orientation="Horizontal">
-
-                                <TextBlock Text="🌐 "
-                                           FontSize="14"
-                                           VerticalAlignment="Center"/>
-
-                                <TextBlock Text="Поиск в интернете"
-                                           FontSize="13"
-                                           VerticalAlignment="Center"/>
-
-                            </StackPanel>
-
-                        </ToggleButton>
-
-                    </WrapPanel>
-
-                    <StackPanel Margin="0,0,10,0"
-                                VerticalAlignment="Center">
-
-                        <TextBlock Foreground="{StaticResource TextSecondaryBrush}"
-                                   FontSize="14"
-                                   ToolTip="{Binding CurrentModelDisplay}"
-                                   TextTrimming="CharacterEllipsis">
-
-                            <Run Text="🔒 "/>
-                            <Run Text="{Binding CurrentModelDisplay, Mode=OneWay}"/>
-
-                        </TextBlock>
-
-                        <local:ContextButton Tag="{Binding ElementName=Editor}"
-                                             Style="{StaticResource BaseButtonStyle}"
-                                             HorizontalAlignment="Left"
-                                             Background="Transparent"
-                                             Padding="0,2"
-                                             FontSize="12"
-                                             AutomationProperties.Name="Настроить контекст"/>
-                    </StackPanel>
-
-                </DockPanel>
 
                 <Button x:Name="ExpandButton"
                         Content="Раскрыть вставки"
@@ -393,13 +380,13 @@
                         Padding="10,4"
                         Margin="0,6,0,0"
                         HorizontalAlignment="Left"
-                        Foreground="{StaticResource NeonCyanBrush}"
+                        Foreground="{StaticResource VioletBrush}"
                         Click="OnExpand"/>
 
             </StackPanel>
 
             <Border x:Name="DropOverlay"
-                    Background="#EB13151A"
+                    Background="#F01D1C27" BorderBrush="{StaticResource FocusStroke}" BorderThickness="2"
                     CornerRadius="16"
                     Visibility="Collapsed"
                     IsHitTestVisible="False">

@@ -1,10 +1,10 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using System.Security;
 
-namespace AiChatDesktop.Providers;
+namespace AiChatDesktop.Providers.Networking;
 
 /// <summary>
 /// Формирует сообщения для отправки API-провайдеру.

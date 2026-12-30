@@ -1,4 +1,5 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 using System.Text;
 using System.Windows.Threading;
 

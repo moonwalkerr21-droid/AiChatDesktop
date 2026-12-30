@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Dto.Proxy;
+﻿using AiChatDesktop.Core.Dto;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Сервис получения каталога моделей от ProxyAPI.

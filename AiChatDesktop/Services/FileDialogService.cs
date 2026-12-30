@@ -1,4 +1,4 @@
-﻿using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Interfaces;
 using Microsoft.Win32;
 
 namespace AiChatDesktop.Services;

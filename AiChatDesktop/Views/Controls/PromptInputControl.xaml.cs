@@ -1,5 +1,5 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Services.Images;
+﻿using AiChatDesktop.Core.Models;
+using AiChatDesktop.Services;
 using AiChatDesktop.ViewModels;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Folding;
@@ -93,6 +93,18 @@ public partial class PromptInputControl : UserControl
 	#endregion
 
 	#region Editor
+	/// <summary>
+	/// Добавляет подсказку перед черновиком, оставляя сообщение в редакторе.
+	/// </summary>
+	public void InsertSuggestion(string prompt)
+	{
+		var prefix = prompt + Environment.NewLine;
+		Editor.Document.Insert(0, prefix);
+		Editor.CaretOffset = prefix.Length;
+		Editor.TextArea.Focus();
+		Editor.TextArea.Caret.BringCaretToView();
+	}
+
 	private void OnInputClick(
 		object sender,
 		MouseButtonEventArgs e)

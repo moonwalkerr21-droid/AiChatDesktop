@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Предоставляет фабрику сервисов работы с API-провайдерами.

@@ -1,8 +1,12 @@
-﻿using System.ComponentModel;
-using System.Windows;
-using AiChatDesktop.Infrastructure.Windowing;
+﻿using AiChatDesktop.Infrastructure.Windowing;
+using AiChatDesktop.Themes;
 using AiChatDesktop.ViewModels;
+using AiChatDesktop.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace AiChatDesktop.Views;
 
@@ -13,6 +17,7 @@ public partial class MainWindow : Window
 {
 	private readonly MainWindowPlacement _placement;
 	private readonly IServiceProvider _services;
+	private bool _restoreSidebar;
 
 	/// <summary>
 	/// Создаёт главное окно и подписывается на события ViewModel.
@@ -27,6 +32,7 @@ public partial class MainWindow : Window
 		viewModel.SettingsRequested += OnSettingsRequested;
 		viewModel.NewChatDialogRequested += OnNewChatDialogRequested;
 		_placement = new MainWindowPlacement(this);
+		SizeChanged += (_, _) => FitPanels();
 	}
 
 	/// <inheritdoc />
@@ -50,6 +56,76 @@ public partial class MainWindow : Window
 		if (!e.Cancel)
 		{
 			_placement.Save();
+		}
+	}
+
+	private void OnStarter(object sender, RoutedEventArgs e)
+	{
+		if (sender is Button { Tag: string prompt })
+		{
+			Composer.InsertSuggestion(prompt);
+		}
+	}
+
+	private void OnSidebarToggle(object sender, RoutedEventArgs e)
+	{
+		_restoreSidebar = false;
+
+		if (SidebarToggle.IsChecked == true && CodeDrawer.IsVisible && !CanShowBothPanels())
+		{
+			((MainViewModel)DataContext).CodePanel.Hide();
+		}
+
+		SetSidebar(SidebarToggle.IsChecked == true);
+	}
+
+	private void OnDrawerVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+	{
+		FitPanels();
+
+		if ((bool)e.NewValue)
+		{
+			Motion.Enter(CodeDrawer, 46, 0);
+		}
+	}
+
+	private bool CanShowBothPanels() => ActualWidth >= SidebarWrapper.Width + CodeDrawer.Width + 520;
+
+	private void FitPanels()
+	{
+		CodeDrawer.Width = Math.Clamp(ActualWidth - 510, 390, 480);
+
+		if (CodeDrawer.IsVisible && !CanShowBothPanels())
+		{
+			if (SidebarToggle.IsChecked == true)
+			{
+				_restoreSidebar = true;
+				SetSidebar(false);
+			}
+		}
+		else if (_restoreSidebar)
+		{
+			_restoreSidebar = false;
+			SetSidebar(true);
+		}
+	}
+
+	private void SetSidebar(bool open)
+	{
+		SidebarToggle.IsChecked = open;
+		SidebarWrapper.IsEnabled = open;
+		SidebarWrapper.IsHitTestVisible = open;
+
+		var width = SidebarWrapper.Width;
+		var start = (SidebarWrapper.RenderTransform as TranslateTransform)?.X ?? 0;
+		var offset = new TranslateTransform(open ? 0 : -width, 0);
+		SidebarWrapper.RenderTransform = offset;
+		Conversation.Margin = new Thickness(open ? width : 0, 0, 0, 0);
+
+		if (SystemParameters.ClientAreaAnimation)
+		{
+			offset.BeginAnimation(TranslateTransform.XProperty, Motion.Transition(offset.X, 230, start));
+			Motion.Enter(Conversation, open ? -20 : 20, 0);
 		}
 	}
 

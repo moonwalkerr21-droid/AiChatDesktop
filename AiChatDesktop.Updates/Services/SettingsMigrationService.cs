@@ -1,11 +1,12 @@
-﻿using AiChatDesktop.Infrastructure;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Updates.Infrastructure;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace AiChatDesktop.Services.Updates;
+namespace AiChatDesktop.Updates.Services;
 
 /// <summary>
 /// Обрабатывает миграцию пользовательских настроек после обновления приложения.

@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Сервис загрузки и сохранения настроек приложения.

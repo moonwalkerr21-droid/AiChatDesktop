@@ -1,4 +1,4 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Enums;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;

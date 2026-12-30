@@ -1,11 +1,12 @@
-﻿using AiChatDesktop.Models.Dto.Updates;
-using AiChatDesktop.Services.Interfaces.Updates;
+﻿using AiChatDesktop.Core.Dto;
+using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Updates.Infrastructure;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 
-namespace AiChatDesktop.Services.Updates;
+namespace AiChatDesktop.Updates.Services;
 
 /// <summary>
 /// Загружает архивы обновлений GitHub Releases и проверяет их целостность.

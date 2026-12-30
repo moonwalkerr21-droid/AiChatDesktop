@@ -1,8 +1,9 @@
-﻿using AiChatDesktop.Models.Enums;
-using AiChatDesktop.ViewModels;
+﻿using AiChatDesktop.Themes;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.ViewModels.Dialogs;
 using System.Windows;
 
-namespace AiChatDesktop.Views;
+namespace AiChatDesktop.Views.Dialogs;
 
 /// <summary>
 /// Логика взаимодействия для NewChatDialog.xaml.
@@ -33,6 +34,7 @@ public partial class NewChatDialog : Window
 	public NewChatDialog(NewChatDialogViewModel viewModel)
 	{
 		InitializeComponent();
+		DialogAppearance.UseDarkCaption(this);
 		_viewModel = viewModel;
 		DataContext = viewModel;
 		viewModel.DialogResultRequested += OnDialogResultRequested;

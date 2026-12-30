@@ -1,10 +1,10 @@
-﻿using System.ComponentModel;
+﻿using AiChatDesktop.Themes;
+using AiChatDesktop.ViewModels;
+using ICSharpCode.AvalonEdit;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using AiChatDesktop.Infrastructure;
-using AiChatDesktop.ViewModels;
-using ICSharpCode.AvalonEdit;
 
 namespace AiChatDesktop.Views.Controls;
 
@@ -27,16 +27,16 @@ public partial class CodePanelControl : UserControl
 		DataContextChanged += OnDataContextChanged;
 	}
 
-	private static TextEditor CreateEditor()
+	private TextEditor CreateEditor()
 	{
 		return new TextEditor
 		{
 			ShowLineNumbers = true,
 			IsReadOnly = true,
-			FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"),
+			FontFamily = (FontFamily)FindResource("CodeFontFamily"),
 			FontSize = 13,
-			Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x1E, 0x1C)),
-			Foreground = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE)),
+			Background = (Brush)FindResource("CodeSurfaceBrush"),
+			Foreground = (Brush)FindResource("TextPrimaryBrush"),
 			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
 			VerticalScrollBarVisibility = ScrollBarVisibility.Auto
 		};

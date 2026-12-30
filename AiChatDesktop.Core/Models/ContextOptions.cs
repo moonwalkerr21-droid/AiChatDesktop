@@ -1,6 +1,6 @@
 ﻿using LiteDB;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Управляет составом отправляемой истории.

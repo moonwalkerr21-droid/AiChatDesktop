@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Providers;
+﻿namespace AiChatDesktop.Providers.Networking;
 
 /// <summary>
 /// Формат API-запроса.

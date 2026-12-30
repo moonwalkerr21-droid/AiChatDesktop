@@ -1,15 +1,17 @@
-﻿using AiChatDesktop.Infrastructure;
-using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Storage.Persistence;
+using AiChatDesktop.Storage.Security;
 using System.ComponentModel;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Storage.Services;
 
 /// <summary>
 /// Читает и сохраняет пользовательские настройки.

@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Exceptions;
+﻿namespace AiChatDesktop.Core.Exceptions;
 
 /// <summary>
 /// Исключение при работе с локальным хранилищем.

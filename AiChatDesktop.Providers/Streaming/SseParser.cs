@@ -1,9 +1,9 @@
-﻿using AiChatDesktop.Models.Dto;
+﻿using AiChatDesktop.Core.Dto;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace AiChatDesktop.Infrastructure;
+namespace AiChatDesktop.Providers.Streaming;
 
 /// <summary>
 /// Читает поток Server-Sent Events согласно формату SSE.

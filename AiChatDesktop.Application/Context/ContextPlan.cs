@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Services.Context;
+namespace AiChatDesktop.Application.Context;
 
 /// <summary>
 /// Состав запроса и его предварительная стоимость.

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace AiChatDesktop.Infrastructure;
+namespace AiChatDesktop.Storage.Security;
 
 /// <summary>
 /// Минимальная обёртка Windows DPAPI без дополнительной NuGet-зависимости.

@@ -1,7 +1,8 @@
-﻿using AiChatDesktop.Models;
-using static AiChatDesktop.Services.Context.TextInfoCache;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
+using static AiChatDesktop.Application.Context.TextInfoCache;
 
-namespace AiChatDesktop.Services.Context;
+namespace AiChatDesktop.Application.Context;
 
 /// <summary>
 /// Собирает историю без изменения исходных сообщений.

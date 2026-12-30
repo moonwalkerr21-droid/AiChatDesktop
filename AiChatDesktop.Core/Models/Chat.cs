@@ -1,8 +1,8 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Модель чата.

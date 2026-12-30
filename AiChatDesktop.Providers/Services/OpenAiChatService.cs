@@ -1,12 +1,16 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Exceptions;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Providers.Constants;
+using AiChatDesktop.Providers.Networking;
+using AiChatDesktop.Providers.Streaming;
 using Microsoft.Extensions.Logging;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 
-namespace AiChatDesktop.Providers.OpenAiCompatible;
+namespace AiChatDesktop.Providers.Services;
 
 /// <summary>
 /// Сервис генерации ответов через OpenAI-совместимый API.

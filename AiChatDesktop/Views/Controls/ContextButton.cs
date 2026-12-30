@@ -1,5 +1,6 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Services.Context;
+﻿using AiChatDesktop.Application.Context;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 using AiChatDesktop.ViewModels;
 using AiChatDesktop.Views.Dialogs;
 using ICSharpCode.AvalonEdit;
@@ -137,7 +138,7 @@ public sealed class ContextButton : Button
 			}
 			Content = $"Контекст ≈ {100.0 * plan.Tokens / plan.Limit:0}%";
 			SetResourceReference(ForegroundProperty, plan.Error != null ? "ErrorBrush"
-				: plan.Tokens >= plan.Limit * 0.85 ? "AccentBrush" : "NeonCyanBrush");
+				: plan.Tokens >= plan.Limit * 0.85 ? "AccentBrush" : "VioletBrush");
 			ToolTip = $"{_vm?.ProfileName} · {options.Mode} · ≈ {plan.Tokens:N0} / {plan.Limit:N0} токенов\n"
 				+ ContextWindow.Usage(chat) + "\nНажмите для настройки";
 		}

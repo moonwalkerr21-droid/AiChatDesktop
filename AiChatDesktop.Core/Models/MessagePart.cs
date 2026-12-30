@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models;
+﻿namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Представляет отдельную часть сообщения.

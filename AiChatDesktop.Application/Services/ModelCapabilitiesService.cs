@@ -1,12 +1,12 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using Microsoft.Extensions.Logging;
 using System.IO;
 using System.IO.Enumeration;
 using System.Text.Json;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Application.Services;
 
 /// <summary>
 /// Определяет возможности моделей на основании конфигурации.

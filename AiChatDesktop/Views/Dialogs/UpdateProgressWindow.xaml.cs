@@ -1,4 +1,4 @@
-﻿using AiChatDesktop.ViewModels;
+﻿using AiChatDesktop.ViewModels.Dialogs;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;

@@ -1,10 +1,10 @@
-﻿using AiChatDesktop.Services.Interfaces.Updates;
+﻿using AiChatDesktop.Core.Interfaces.Updates;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 
-namespace AiChatDesktop.Services.Updates;
+namespace AiChatDesktop.Updates.Infrastructure;
 
 /// <summary>
 /// Проверяет архив обновления и безопасно подготавливает его содержимое.

@@ -1,4 +1,6 @@
-﻿using System.Diagnostics;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Models;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;

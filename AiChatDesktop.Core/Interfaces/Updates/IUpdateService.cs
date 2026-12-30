@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Updates;
+﻿using AiChatDesktop.Core.Models;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces.Updates;
 
 /// <summary>
 /// Предоставляет операции проверки и установки обновлений приложения.

@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Enums;
+﻿namespace AiChatDesktop.Core.Enums;
 
 /// <summary>
 /// Тип провайдера API для генерации ответов.

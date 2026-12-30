@@ -1,9 +1,9 @@
-﻿using AiChatDesktop.Infrastructure;
-using AiChatDesktop.Models;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Infrastructure;
 using System.Windows.Threading;
 
-namespace AiChatDesktop.Services.Streaming;
+namespace AiChatDesktop.Services;
 
 /// <summary>
 /// Связывает поток провайдера с буфером обновления сообщения WPF.

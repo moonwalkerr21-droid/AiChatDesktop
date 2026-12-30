@@ -1,4 +1,5 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
+using AiChatDesktop.Themes;
 using AiChatDesktop.ViewModels;
 using System.ComponentModel;
 using System.Windows;
@@ -215,6 +216,7 @@ public partial class ChatFeedControl : UserControl
 		var messages = _vm.Messages;
 
 		Feed.ItemsSource = messages;
+		Motion.Enter(Feed, 0, 6);
 
 		_follow = !_positions.TryGetValue(
 			_chat,

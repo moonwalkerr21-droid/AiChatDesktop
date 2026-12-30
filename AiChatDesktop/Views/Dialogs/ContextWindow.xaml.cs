@@ -1,5 +1,6 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Services.Context;
+﻿using AiChatDesktop.Application.Context;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 using AiChatDesktop.ViewModels;
 using System.Windows;
 

@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Services.Interfaces;
+namespace AiChatDesktop.Core.Interfaces;
 
 /// <summary>
 /// Определяет возможности модели с учётом провайдера и источника API.

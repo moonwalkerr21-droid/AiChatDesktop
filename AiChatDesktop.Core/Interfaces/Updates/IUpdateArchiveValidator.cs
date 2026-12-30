@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Services.Interfaces.Updates;
+﻿namespace AiChatDesktop.Core.Interfaces.Updates;
 
 /// <summary>
 /// Предоставляет операции проверки и подготовки архивов обновлений.

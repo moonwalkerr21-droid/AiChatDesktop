@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 
-namespace AiChatDesktop.Views.Controls;
+namespace AiChatDesktop.Themes;
 
 /// <summary>
 /// Оформление Markdown-документов в соответствии с темой приложения.
@@ -15,25 +15,25 @@ internal static class MarkdownTheme
 		new("Cascadia Mono, Consolas, monospace");
 
 	private static readonly Brush Text =
-		ColorBrush(226, 228, 233);
+		ColorBrush(237, 236, 243);
 
 	private static readonly Brush Code =
 		ColorBrush(212, 212, 212);
 
 	private static readonly Brush Background =
-		ColorBrush(26, 28, 32);
+		ColorBrush(29, 29, 38);
 
 	private static readonly Brush GridLine =
-		ColorBrush(58, 63, 71);
+		ColorBrush(65, 64, 78);
 
 	private static readonly Brush Header =
-		ColorBrush(37, 40, 48);
+		ColorBrush(42, 41, 54);
 
 	private static readonly Brush Even =
-		ColorBrush(27, 30, 36);
+		ColorBrush(32, 32, 40);
 
 	private static readonly Brush Odd =
-		ColorBrush(22, 24, 29);
+		ColorBrush(23, 23, 30);
 	#endregion
 
 	#region Public
@@ -75,10 +75,10 @@ internal static class MarkdownTheme
 						&& paragraph.BorderThickness.Right == 0)
 					{
 						paragraph.BorderBrush =
-							ColorBrush(255, 107, 0);
+							ColorBrush(255, 154, 96);
 
 						paragraph.Foreground =
-							ColorBrush(138, 143, 152);
+							ColorBrush(178, 176, 190);
 					}
 
 					Inlines(paragraph.Inlines);
@@ -164,10 +164,7 @@ internal static class MarkdownTheme
 			switch (item)
 			{
 				case Hyperlink link:
-					link.Foreground = ColorBrush(
-						0,
-						240,
-						255);
+					link.Foreground = ColorBrush(191, 169, 255);
 
 					break;
 

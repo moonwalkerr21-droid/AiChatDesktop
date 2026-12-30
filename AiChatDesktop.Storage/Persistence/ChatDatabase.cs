@@ -1,9 +1,10 @@
-﻿using AiChatDesktop.Infrastructure;
+﻿using AiChatDesktop.Core.Common;
+using AiChatDesktop.Storage.Security;
 using LiteDB;
 using System.IO;
 using System.Security.Cryptography;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Storage.Persistence;
 
 /// <summary>
 /// Открытие зашифрованной базы и перенос старой истории.

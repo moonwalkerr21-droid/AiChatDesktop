@@ -1,7 +1,9 @@
-﻿using AiChatDesktop.Infrastructure;
-using AiChatDesktop.Models.Updates;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Infrastructure;
 using AiChatDesktop.ViewModels;
+using AiChatDesktop.ViewModels.Dialogs;
 using AiChatDesktop.Views;
 using AiChatDesktop.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +15,7 @@ namespace AiChatDesktop;
 /// <summary>
 /// Точка входа приложения и управление жизненным циклом.
 /// </summary>
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     #region Data
     private IServiceProvider? _serviceProvider;

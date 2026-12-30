@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Providers.OpenAiCompatible;
+﻿namespace AiChatDesktop.Providers.Constants;
 
 /// <summary>
 /// Константы OpenAI-совместимого API.

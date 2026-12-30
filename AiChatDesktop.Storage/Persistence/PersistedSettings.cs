@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Storage.Persistence;
 
 /// <summary>
 /// Настройки профиля на диске.

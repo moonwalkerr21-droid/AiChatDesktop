@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models.Dto.Proxy;
+namespace AiChatDesktop.Core.Dto;
 
 /// <summary>
 /// Одна запись модели из каталога ProxyAPI.

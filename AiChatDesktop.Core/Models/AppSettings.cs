@@ -1,7 +1,7 @@
-﻿using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
 using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Настройки приложения.

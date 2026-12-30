@@ -1,4 +1,4 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AiChatDesktop.ViewModels;

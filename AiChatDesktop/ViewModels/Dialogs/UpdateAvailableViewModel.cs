@@ -1,7 +1,7 @@
-﻿using AiChatDesktop.Models.Updates;
+﻿using AiChatDesktop.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 
-namespace AiChatDesktop.ViewModels;
+namespace AiChatDesktop.ViewModels.Dialogs;
 
 /// <summary>
 /// ViewModel уведомления о доступном обновлении.

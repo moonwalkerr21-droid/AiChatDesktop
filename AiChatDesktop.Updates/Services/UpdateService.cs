@@ -1,11 +1,10 @@
-﻿using AiChatDesktop.Models.Updates;
-using AiChatDesktop.Services.Interfaces;
-using AiChatDesktop.Services.Interfaces.Updates;
-using AiChatDesktop.Services.Updates;
+﻿using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Core.Models;
+using AiChatDesktop.Updates.Infrastructure;
 using Microsoft.Extensions.Logging;
 using System.IO;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Updates.Services;
 
 /// <summary>
 /// Координирует проверку, загрузку и подготовку обновлений приложения.

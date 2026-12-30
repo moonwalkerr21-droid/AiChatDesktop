@@ -1,7 +1,7 @@
 ﻿using LiteDB;
 using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Вложение сообщения. Бинарные данные хранятся отдельно от документа чата.

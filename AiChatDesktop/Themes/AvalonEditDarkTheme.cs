@@ -1,7 +1,7 @@
 ﻿using ICSharpCode.AvalonEdit.Highlighting;
 using System.Windows.Media;
 
-namespace AiChatDesktop.Infrastructure;
+namespace AiChatDesktop.Themes;
 
 /// <summary>
 /// Применяет тёмную цветовую схему к подсветке синтаксиса AvalonEdit.

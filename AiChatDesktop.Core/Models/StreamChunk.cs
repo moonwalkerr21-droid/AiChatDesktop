@@ -1,4 +1,6 @@
-﻿namespace AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Enums;
+
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Фрагмент стриминга.

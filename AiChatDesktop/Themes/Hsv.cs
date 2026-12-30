@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Infrastructure;
+﻿namespace AiChatDesktop.Themes;
 
 /// <summary>
 /// Компоненты цвета HSV.

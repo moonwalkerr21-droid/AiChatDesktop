@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Dto;
+﻿namespace AiChatDesktop.Core.Dto;
 
 /// <summary>
 /// Событие SSE-потока, полученное от API.

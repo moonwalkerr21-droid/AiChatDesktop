@@ -1,8 +1,8 @@
-﻿using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace AiChatDesktop.Services;
+namespace AiChatDesktop.Providers.Services;
 
 /// <summary>
 /// Фабрика API-сервисов.

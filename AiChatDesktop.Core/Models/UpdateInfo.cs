@@ -1,6 +1,6 @@
-﻿using GitHubAssetDto = AiChatDesktop.Models.Dto.Updates.GitHubAsset;
+﻿using GitHubAssetDto = AiChatDesktop.Core.Dto.GitHubAsset;
 
-namespace AiChatDesktop.Models.Updates;
+namespace AiChatDesktop.Core.Models;
 
 /// <summary>
 /// Содержит информацию о доступном обновлении приложения.

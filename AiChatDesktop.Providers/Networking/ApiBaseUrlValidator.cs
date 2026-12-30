@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Infrastructure.Networking;
+﻿namespace AiChatDesktop.Providers.Networking;
 
 /// <summary>
 /// Проверяет и нормализует базовый адрес пользовательского API.

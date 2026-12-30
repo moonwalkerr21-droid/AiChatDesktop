@@ -1,6 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 
-namespace AiChatDesktop.Models.Dto.Updates;
+namespace AiChatDesktop.Core.Dto;
 
 /// <summary>
 /// DTO файла GitHub Release.

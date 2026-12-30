@@ -1,5 +1,5 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;

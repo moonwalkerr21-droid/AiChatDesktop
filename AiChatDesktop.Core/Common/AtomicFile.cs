@@ -1,7 +1,7 @@
 ﻿using System.IO;
 using System.Text;
 
-namespace AiChatDesktop.Infrastructure;
+namespace AiChatDesktop.Core.Common;
 
 /// <summary>
 /// Атомарная запись небольших файлов конфигурации в том же каталоге.

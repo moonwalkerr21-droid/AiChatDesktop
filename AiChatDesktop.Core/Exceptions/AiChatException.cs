@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models.Exceptions;
+﻿namespace AiChatDesktop.Core.Exceptions;
 
 /// <summary>
 /// Базовое доменное исключение приложения.

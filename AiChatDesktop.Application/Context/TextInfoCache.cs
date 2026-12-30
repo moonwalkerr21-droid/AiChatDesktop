@@ -1,7 +1,7 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Text;
 
-namespace AiChatDesktop.Services.Context;
+namespace AiChatDesktop.Application.Context;
 
 /// <summary>
 /// Кеширует оценки токенов и выдержки по ссылке на текст.

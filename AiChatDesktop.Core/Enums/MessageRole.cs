@@ -1,4 +1,4 @@
-﻿namespace AiChatDesktop.Models;
+﻿namespace AiChatDesktop.Core.Enums;
 
 /// <summary>
 /// Роль отправителя сообщения.

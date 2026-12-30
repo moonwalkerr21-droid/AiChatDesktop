@@ -1,12 +1,16 @@
-﻿using AiChatDesktop.Models.Enums;
-using AiChatDesktop.Providers.Anthropic;
-using AiChatDesktop.Providers.OpenAiCompatible;
+﻿using AiChatDesktop.Application.Services;
+using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Interfaces.Updates;
+using AiChatDesktop.Providers.Services;
 using AiChatDesktop.Services;
-using AiChatDesktop.Services.Interfaces;
-using AiChatDesktop.Services.Interfaces.Updates;
-using AiChatDesktop.Services.Updates;
+using AiChatDesktop.Storage.Services;
+using AiChatDesktop.Updates.Infrastructure;
+using AiChatDesktop.Updates.Services;
 using AiChatDesktop.ViewModels;
+using AiChatDesktop.ViewModels.Dialogs;
 using AiChatDesktop.Views;
+using AiChatDesktop.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AiChatDesktop.Infrastructure;
@@ -71,7 +75,7 @@ public static class ServiceCollectionExtensions
 
         #region ViewModels
         services.AddSingleton<ChatWorkspace>();
-        services.AddSingleton<AiChatDesktop.Services.Streaming.AssistantStream>();
+        services.AddSingleton<AssistantStream>();
         services.AddSingleton<SidebarViewModel>();
         services.AddSingleton<ChatFeedViewModel>();
         services.AddSingleton<PromptInputViewModel>();

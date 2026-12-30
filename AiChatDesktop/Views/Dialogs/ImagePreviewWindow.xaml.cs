@@ -1,4 +1,4 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 using Microsoft.Win32;
 using System.IO;
 using System.Windows;
