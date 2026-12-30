@@ -79,6 +79,9 @@ public partial class PromptInputControl : UserControl
 
 		_foldings = FoldingManager.Install(Editor.TextArea);
 
+		Editor.TextArea.TextView.Loaded += AlignHint;
+		Editor.TextArea.TextView.SizeChanged += AlignHint;
+
 		Editor.Document.Changed += OnDocumentChanged;
 
 		Editor.TextChanged += OnTextChanged;
@@ -282,6 +285,25 @@ public partial class PromptInputControl : UserControl
 
 		vm.SendCommand.Execute(null);
 
+	}
+
+	/// <summary>
+	/// Выравнивает подсказку относительно начала вводимого текста.
+	/// </summary>
+	private void AlignHint(object sender, RoutedEventArgs e)
+	{
+		var view = Editor.TextArea.TextView;
+
+		if (view.IsLoaded)
+		{
+			var origin = view.TranslatePoint(new Point(), InputSurface);
+
+			Hint.Margin = new Thickness(
+				Math.Max(0, origin.X) + 2,
+				0,
+				0,
+				0);
+		}
 	}
 	#endregion
 

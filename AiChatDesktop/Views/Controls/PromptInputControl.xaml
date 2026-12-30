@@ -224,7 +224,7 @@
 
                         </ScrollViewer>
 
-                        <Grid MinHeight="54" Margin="9,0">
+                        <Grid x:Name="InputSurface" MinHeight="54" Margin="9,0">
 
                             <avalon:TextEditor x:Name="Editor"
                                                VerticalAlignment="Center"
@@ -241,11 +241,11 @@
 
                             <TextBlock x:Name="Hint"
                                        Text="Напишите сообщение…"
-                                       Margin="0"
+                                       FontFamily="{Binding FontFamily, ElementName=Editor}"
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"
                                        FontSize="16"
-                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>   
 
                         </Grid>
 
