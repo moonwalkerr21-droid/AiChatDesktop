@@ -182,7 +182,7 @@ namespace AiChatDesktop.ViewModels
 			PromptInput.SetCurrentModel(
 				chat.ModelId,
 				chat.Provider,
-				settings.ApiSource);
+				settings);
 		}
 
 		/// <summary>

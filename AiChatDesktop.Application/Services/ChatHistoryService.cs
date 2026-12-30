@@ -80,12 +80,9 @@ namespace AiChatDesktop.Application.Services
 					error = reason;
 				}
 				else if (message.Attachments.Any(attachment => attachment.IsImage)
-					&& !_capabilities.SupportsVision(
-						chat.ModelId,
-						chat.Provider,
-						config.ApiSource))
+					&& !_capabilities.Resolve(chat.ModelId, chat.Provider, config).CanSendImages)
 				{
-					error = $"Для модели «{chat.ModelId}» не настроен Vision. Уберите изображение или выберите другую модель.";
+					error = $"Для «{chat.ModelId}» включите пробную отправку изображений в настройках профиля.";
 				}
 				else
 				{

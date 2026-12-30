@@ -54,6 +54,24 @@ namespace AiChatDesktop.Storage.Persistence
 		} = ProviderType.OpenAiCompatible;
 
 		/// <summary>
+		/// Разрешает пробную отправку изображений моделям вне списка профиля.
+		/// </summary>
+		public bool AllowUnlistedVision
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
+		/// Показывает переключатель поиска для моделей без подтверждённого правила.
+		/// </summary>
+		public bool AllowUnlistedWebSearch
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
 		/// Хранит сохранённое представление API-ключа.
 		/// </summary>
 		public string ApiKey

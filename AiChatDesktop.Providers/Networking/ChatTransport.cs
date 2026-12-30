@@ -108,9 +108,43 @@ namespace AiChatDesktop.Providers.Networking
 					.ConfigureAwait(false);
 
 				throw new ApiException(
-					$"HTTP {code}: {preview}",
+					GetErrorMessage(code, preview, request.RequestUri),
 					code);
 			}
+		}
+		#endregion
+
+		#region Private
+		private static string GetErrorMessage(
+			int statusCode,
+			string preview,
+			Uri? endpoint
+		)
+		{
+			var description = $"HTTP {statusCode}: {preview}";
+
+			if (statusCode is not (400 or 404 or 415 or 422))
+			{
+				return description;
+			}
+
+			if (preview.Contains("image", StringComparison.OrdinalIgnoreCase)
+				|| preview.Contains("vision", StringComparison.OrdinalIgnoreCase)
+				|| preview.Contains("изображ", StringComparison.OrdinalIgnoreCase))
+			{
+				return "API отклонил запрос с изображением. Проверьте формат файла и поддержку Vision у модели. "
+					+ description;
+			}
+
+			if (preview.Contains("web_search", StringComparison.OrdinalIgnoreCase)
+				|| preview.Contains("web search", StringComparison.OrdinalIgnoreCase)
+				|| endpoint?.AbsolutePath.EndsWith("/responses", StringComparison.OrdinalIgnoreCase) == true)
+			{
+				return "Запрос с веб-поиском отклонён. Проверьте поддержку поиска у провайдера "
+					+ "или выключите «Поиск» в чате. " + description;
+			}
+
+			return description;
 		}
 		#endregion
 	}

@@ -52,6 +52,24 @@ namespace AiChatDesktop.Core.Models
 		} = ProviderType.OpenAiCompatible;
 
 		/// <summary>
+		/// Разрешает пробную отправку изображений моделям вне списка профиля.
+		/// </summary>
+		public bool AllowUnlistedVision
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
+		/// Показывает переключатель поиска для моделей без подтверждённого правила.
+		/// </summary>
+		public bool AllowUnlistedWebSearch
+		{
+			get;
+			set;
+		}
+
+		/// <summary>
 		/// Базовый URL API-шлюза.
 		/// </summary>
 		public string BaseUrl

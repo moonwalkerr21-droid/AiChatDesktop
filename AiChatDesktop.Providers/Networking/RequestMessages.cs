@@ -247,15 +247,9 @@ namespace AiChatDesktop.Providers.Networking
 			AppSettings settings
 		)
 		{
-			if (!capabilities.SupportsVision(
-				model,
-				provider,
-				settings.ApiSource)
-				|| (settings.ApiSource == ApiSourceType.CustomApi
-					&& settings.CustomApiFormat != provider))
+			if (!capabilities.Resolve(model, provider, settings).CanSendImages)
 			{
-				throw new ApiException(
-					$"Для модели «{model}» и выбранного API не настроен Vision.");
+				throw new ApiException($"Для модели «{model}» в этом профиле отключена отправка изображений.");
 			}
 		}
 

@@ -80,58 +80,52 @@ namespace AiChatDesktop.Core.Models
 			get;
 			set;
 		}
+
+		/// <summary>
+		/// Модели с доступной пробной отправкой изображений без гарантии поддержки API.
+		/// </summary>
+		public string[]? TrialVisionPatterns
+		{
+			get;
+			set;
+		}
 		#endregion
 
 		#region Public
 		/// <summary>
 		/// Применяет настройки по умолчанию и переносит устаревшие правила.
 		/// </summary>
-		internal void ApplyDefaults()
+		/// <param name="defaults">Встроенные правила для отсутствующих разделов.</param>
+		internal void ApplyDefaults(ModelCapabilities defaults)
 		{
-			if (AnthropicWebSearchPatterns != null
-				|| OpenAiResponsesWebSearchPatterns != null
-				|| OpenAiChatCompletionsWebSearchPatterns != null)
+			if (LegacyWebSearchPatterns != null
+				&& AnthropicWebSearchPatterns == null
+				&& OpenAiResponsesWebSearchPatterns == null
+				&& OpenAiChatCompletionsWebSearchPatterns == null)
 			{
-				return;
+				AnthropicWebSearchPatterns = SelectLegacy("claude", "anthropic/");
+				OpenAiResponsesWebSearchPatterns = SelectLegacy("gpt", "openai/");
+				OpenAiChatCompletionsWebSearchPatterns = SelectLegacy("deepseek");
 			}
 
-			string[] Select(params string[] prefixes)
-			{
-				return (LegacyWebSearchPatterns ?? [])
-					.Where(pattern =>
-				!string.IsNullOrWhiteSpace(pattern)
-				&& prefixes.Any(prefix =>
-				pattern.Trim().StartsWith(
-					prefix,
-					StringComparison.OrdinalIgnoreCase)))
-					.ToArray();
-			}
+			AnthropicWebSearchPatterns ??= defaults.AnthropicWebSearchPatterns;
+			OpenAiResponsesWebSearchPatterns ??= defaults.OpenAiResponsesWebSearchPatterns;
+			OpenAiChatCompletionsWebSearchPatterns ??= defaults.OpenAiChatCompletionsWebSearchPatterns;
+			ProxyOpenAiVisionPatterns ??= defaults.ProxyOpenAiVisionPatterns;
+			ProxyAnthropicVisionPatterns ??= defaults.ProxyAnthropicVisionPatterns;
+			CustomOpenAiVisionPatterns ??= defaults.CustomOpenAiVisionPatterns;
+			CustomAnthropicVisionPatterns ??= defaults.CustomAnthropicVisionPatterns;
+			TrialVisionPatterns ??= defaults.TrialVisionPatterns;
+		}
+		#endregion
 
-			AnthropicWebSearchPatterns = Select(
-				"claude",
-				"anthropic/");
-
-			OpenAiResponsesWebSearchPatterns = Select(
-				"gpt",
-				"openai/");
-
-			OpenAiChatCompletionsWebSearchPatterns = Select(
-				"deepseek");
-
-			if (AnthropicWebSearchPatterns.Length
-				+ OpenAiResponsesWebSearchPatterns.Length
-				+ OpenAiChatCompletionsWebSearchPatterns.Length == 0)
-			{
-				AnthropicWebSearchPatterns = ["claude-*"];
-
-				OpenAiResponsesWebSearchPatterns = ["gpt-5*"];
-
-				OpenAiChatCompletionsWebSearchPatterns =
-				[
-					"deepseek-v4-pro*",
-					"deepseek-v4.1-flash*"
-				];
-			}
+		#region Private
+		private string[] SelectLegacy(params string[] prefixes)
+		{
+			return (LegacyWebSearchPatterns ?? [])
+				.Where(pattern => !string.IsNullOrWhiteSpace(pattern)
+					&& prefixes.Any(prefix => pattern.Trim().StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+				.ToArray();
 		}
 		#endregion
 	}

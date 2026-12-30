@@ -123,15 +123,6 @@ namespace AiChatDesktop.Providers.Services
 					: settings.SystemPrompt,
 
 				messages = input,
-				stream_options = settings.ApiSource == ApiSourceType.ProxyApi
-					|| Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var address)
-					&& address.Host.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase)
-					? new
-					{
-						include_usage = true
-					}
-					: null,
-
 				thinking,
 
 				output_config = adaptive
@@ -165,14 +156,9 @@ namespace AiChatDesktop.Providers.Services
 			[EnumeratorCancellation] CancellationToken cancellationToken
 		)
 		{
-			if (enableWebSearch
-				&& !_capabilities.SupportsWebSearch(
-					model,
-					ProviderType.Anthropic,
-					settings.ApiSource))
+			if (enableWebSearch && !_capabilities.Resolve(model, ProviderType.Anthropic, settings).CanSearch)
 			{
-				throw new ApiException(
-					$"Веб-поиск не настроен для модели «{model}».");
+				throw new ApiException($"Для модели «{model}» в этом профиле веб-поиск недоступен.");
 			}
 
 			const ChatEndpoint endpoint = ChatEndpoint.Anthropic;

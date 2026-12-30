@@ -32,6 +32,12 @@ namespace AiChatDesktop.ViewModels.Dialogs
 		private ProviderType _customApiFormat;
 
 		[ObservableProperty]
+		private bool _allowUnlistedWebSearch;
+
+		[ObservableProperty]
+		private bool _allowUnlistedVision;
+
+		[ObservableProperty]
 		private SecretStorageMode _selectedSecretStorageMode = SecretStorageMode.DpapiCurrentUser;
 
 		[ObservableProperty]
@@ -173,6 +179,8 @@ namespace AiChatDesktop.ViewModels.Dialogs
 
 			ApiSource = settings.ApiSource;
 			CustomApiFormat = settings.CustomApiFormat;
+			AllowUnlistedWebSearch = settings.AllowUnlistedWebSearch;
+			AllowUnlistedVision = settings.AllowUnlistedVision;
 			SelectedSecretStorageMode = settings.SecretStorageMode;
 			BaseUrl = settings.BaseUrl;
 			ApiKey = settings.ApiKey;
@@ -220,6 +228,8 @@ namespace AiChatDesktop.ViewModels.Dialogs
 			item.ProfileName = ProfileName.Trim();
 			item.ApiSource = ApiSource;
 			item.CustomApiFormat = CustomApiFormat;
+			item.AllowUnlistedWebSearch = AllowUnlistedWebSearch;
+			item.AllowUnlistedVision = AllowUnlistedVision;
 			item.BaseUrl = BaseUrl.Trim();
 			item.ApiKey = ApiKey.Trim();
 			item.SecretStorageMode = SelectedSecretStorageMode;

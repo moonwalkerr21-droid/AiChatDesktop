@@ -81,7 +81,9 @@ namespace AiChatDesktop.Providers.Services
 				{
 					model,
 					stream = true,
-					instructions = settings.SystemPrompt,
+					instructions = string.IsNullOrWhiteSpace(settings.SystemPrompt)
+						? null
+						: settings.SystemPrompt,
 					input,
 					tools = new[]
 					{
@@ -122,8 +124,7 @@ namespace AiChatDesktop.Providers.Services
 					{
 						new
 						{
-							type = "deepseek_web_search",
-							name = "deepseek_web_search"
+							type = "deepseek_web_search"
 						}
 					}
 					: null
@@ -141,18 +142,16 @@ namespace AiChatDesktop.Providers.Services
 			[EnumeratorCancellation] CancellationToken cancellationToken
 		)
 		{
-			if (enableWebSearch
-				&& !_capabilities.SupportsWebSearch(
-					model,
-					ProviderType.OpenAiCompatible,
-					settings.ApiSource))
+			var route = enableWebSearch
+				? _capabilities.Resolve(model, ProviderType.OpenAiCompatible, settings).SearchRoute
+				: WebSearchRoute.None;
+
+			if (enableWebSearch && route == WebSearchRoute.None)
 			{
-				throw new ApiException(
-					$"Веб-поиск не настроен для модели «{model}».");
+				throw new ApiException($"Для модели «{model}» в этом профиле веб-поиск недоступен.");
 			}
 
-			var responses = enableWebSearch
-				&& settings.ApiSource == ApiSourceType.ProxyApi;
+			var responses = route == WebSearchRoute.Responses;
 
 			var endpoint = responses
 				? ChatEndpoint.Responses

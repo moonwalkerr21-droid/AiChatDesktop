@@ -1,4 +1,5 @@
 ﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Models;
 
 namespace AiChatDesktop.Core.Interfaces
 {
@@ -7,6 +8,18 @@ namespace AiChatDesktop.Core.Interfaces
 	/// </summary>
 	public interface IModelCapabilitiesService
 	{
+		/// <summary>
+		/// Определяет доступные инструменты и протокол поиска с учётом настроек профиля.
+		/// </summary>
+		/// <param name="modelId">Идентификатор модели.</param>
+		/// <param name="provider">Формат сообщений.</param>
+		/// <param name="settings">Настройки выбранного профиля.</param>
+		ModelAccess Resolve(
+			string? modelId,
+			ProviderType provider,
+			AppSettings settings
+		);
+
 		/// <summary>
 		/// Проверяет наличие любого правила поддержки веб-поиска.
 		/// </summary>

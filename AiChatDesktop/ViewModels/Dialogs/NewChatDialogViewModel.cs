@@ -71,11 +71,11 @@ namespace AiChatDesktop.ViewModels.Dialogs
 					return string.Empty;
 				}
 
-				var source = SelectedProfile.ApiSource;
-				var images = _capabilities.SupportsVision(SelectedModelId, SelectedProvider, source);
-				var search = _capabilities.SupportsWebSearch(SelectedModelId, SelectedProvider, source);
+				var access = _capabilities.Resolve(SelectedModelId, SelectedProvider, SelectedProfile);
+				var images = access.IsVisionTrial ? "пробно" : access.CanSendImages ? "да" : "не заявлено";
+				var search = access.IsSearchTrial ? "пробно" : access.CanSearch ? "да" : "не заявлено";
 
-				return $"Изображения · {(images ? "да" : "нет")}     Поиск · {(search ? "да" : "нет")}";
+				return $"Изображения · {images}     Поиск · {search}";
 			}
 		}
 
@@ -266,6 +266,11 @@ namespace AiChatDesktop.ViewModels.Dialogs
 		{
 			if (value is null)
 			{
+				if (IsProxyMode)
+				{
+					SelectedModelId = string.Empty;
+				}
+
 				return;
 			}
 

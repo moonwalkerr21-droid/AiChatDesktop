@@ -52,6 +52,12 @@ namespace AiChatDesktop.ViewModels
 
 		[ObservableProperty]
 		private bool _isWebSearchEnabled;
+
+		[ObservableProperty]
+		private string _attachmentHint = "Добавить файл";
+
+		[ObservableProperty]
+		private string _searchHint = "Поиск в интернете";
 		#endregion
 		#endregion
 
@@ -156,7 +162,7 @@ namespace AiChatDesktop.ViewModels
 			SetCurrentModel(
 				modelId,
 				provider,
-				config.ApiSource);
+				config);
 		}
 
 		/// <summary>
@@ -171,14 +177,42 @@ namespace AiChatDesktop.ViewModels
 			ApiSourceType apiSource
 		)
 		{
+			SetCurrentModel(modelId, provider, new AppSettings
+			{
+				ApiSource = apiSource,
+				CustomApiFormat = provider
+			});
+		}
+
+		/// <summary>
+		/// Обновляет подсказки и доступ к поиску после смены профиля.
+		/// </summary>
+		/// <param name="modelId">Идентификатор модели.</param>
+		/// <param name="provider">Формат сообщений.</param>
+		/// <param name="settings">Настройки выбранного профиля.</param>
+		public void SetCurrentModel(
+			string? modelId,
+			ProviderType provider,
+			AppSettings settings
+		)
+		{
 			CurrentModelDisplay = string.IsNullOrWhiteSpace(modelId)
 				? "Модель не задана"
 				: modelId;
 
-			IsWebSearchSupported = _capabilities.SupportsWebSearch(
-				modelId,
-				provider,
-				apiSource);
+			var access = _capabilities.Resolve(modelId, provider, settings);
+
+			AttachmentHint = access.IsVisionTrial
+				? "PNG и JPEG в пробном режиме. Модель может отклонить изображение."
+				: access.CanSendImages
+					? "Добавить текст, PNG или JPEG"
+					: "Добавить текст. Пробную отправку изображений можно разрешить в настройках профиля.";
+
+			SearchHint = access.IsSearchTrial
+				? "Пробный поиск. Сервер может отклонить запрос или взимать дополнительную плату."
+				: "Разрешить поиск в интернете. Модель решает, нужен ли поиск. Возможна дополнительная плата.";
+
+			IsWebSearchSupported = access.CanSearch;
 
 			if (!IsWebSearchSupported)
 			{
@@ -201,13 +235,11 @@ namespace AiChatDesktop.ViewModels
 					"Формат своего API не совпадает с форматом чата.");
 			}
 
-			if (!_capabilities.SupportsVision(
-				chat.ModelId,
-				chat.Provider,
-				config.ApiSource))
+			if (!_capabilities.Resolve(chat.ModelId, chat.Provider, config).CanSendImages)
 			{
 				throw new InvalidOperationException(
-					$"Для модели «{chat.ModelId}» не настроен Vision.");
+					$"Для «{chat.ModelId}» включите пробную отправку изображений "
+					+ $"в настройках профиля «{config.ProfileName}».");
 			}
 		}
 
@@ -328,6 +360,11 @@ namespace AiChatDesktop.ViewModels
 			Chat? chat
 		)
 		{
+			if (CurrentChat?.Id != chat?.Id)
+			{
+				IsWebSearchEnabled = false;
+			}
+
 			CurrentChat = chat;
 			Attachments = chat == null
 				? new()

@@ -119,6 +119,8 @@ namespace AiChatDesktop.Storage.Services
 				ProfileName = persisted.ProfileName,
 				ApiSource = persisted.ApiSource,
 				CustomApiFormat = persisted.CustomApiFormat,
+				AllowUnlistedWebSearch = persisted.AllowUnlistedWebSearch,
+				AllowUnlistedVision = persisted.AllowUnlistedVision,
 				BaseUrl = persisted.BaseUrl ?? string.Empty,
 				SystemPrompt = persisted.SystemPrompt ?? string.Empty
 			};
@@ -236,6 +238,8 @@ namespace AiChatDesktop.Storage.Services
 				ProfileName = settings.ProfileName,
 				ApiSource = settings.ApiSource,
 				CustomApiFormat = settings.CustomApiFormat,
+				AllowUnlistedWebSearch = settings.AllowUnlistedWebSearch,
+				AllowUnlistedVision = settings.AllowUnlistedVision,
 				BaseUrl = settings.BaseUrl ?? string.Empty,
 				SystemPrompt = settings.SystemPrompt ?? string.Empty,
 				SecretStorageMode = settings.SecretStorageMode,
@@ -275,6 +279,8 @@ namespace AiChatDesktop.Storage.Services
 				ProfileName = settings.ProfileName,
 				ApiSource = settings.ApiSource,
 				CustomApiFormat = settings.CustomApiFormat,
+				AllowUnlistedWebSearch = settings.AllowUnlistedWebSearch,
+				AllowUnlistedVision = settings.AllowUnlistedVision,
 				BaseUrl = settings.BaseUrl,
 				ApiKey = settings.ApiKey,
 				SystemPrompt = settings.SystemPrompt,

@@ -10,4 +10,8 @@
 		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<EmbeddedResource Include="..\AiChatDesktop\model-capabilities.json"
+		                  LogicalName="AiChatDesktop.DefaultCapabilities.json" />
+	</ItemGroup>
 </Project>

@@ -21,60 +21,6 @@
                       Command="ApplicationCommands.SelectAll"/>
         </ContextMenu>
 
-        <Style x:Key="SearchToggleStyle"
-               TargetType="ToggleButton">
-
-            <Setter Property="motion:Motion.Interactive" Value="True"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource ButtonEdgeBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,6"/>
-            <Setter Property="Cursor" Value="Hand"/>
-
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-
-                        <Border x:Name="Bd"
-                                CornerRadius="16"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
-
-                            <ContentPresenter HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"/>
-
-                        </Border>
-
-                        <ControlTemplate.Triggers>
-
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd"
-                                        Property="Background"
-                                        Value="#20FFFFFF"/>
-                            </Trigger>
-
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd"
-                                        Property="Background"
-                                        Value="{StaticResource SoftAccentBrush}"/>
-                                <Setter TargetName="Bd"
-                                        Property="BorderBrush"
-                                        Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Foreground"
-                                        Value="{StaticResource AccentBrush}"/>
-                            </Trigger>
-
-                        </ControlTemplate.Triggers>
-
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-
-        </Style>
-
         <DataTemplate x:Key="FileDraft">
 
             <Button Style="{StaticResource BaseButtonStyle}"
@@ -325,7 +271,7 @@
                                         Style="{StaticResource QuietButtonStyle}"
                                         Padding="8,7"
                                         Margin="0,2,6,2"
-                                        ToolTip="Добавить текст, PNG или JPEG">
+                                        ToolTip="{Binding AttachmentHint}">
 
                                     <StackPanel Orientation="Horizontal">
 
@@ -345,10 +291,10 @@
 
                                 </Button>
 
-                                <ToggleButton Style="{StaticResource SearchToggleStyle}"
+                                <ToggleButton Style="{StaticResource CapabilityToggleStyle}"
                                               Margin="0,2"
                                               VerticalAlignment="Center"
-                                              ToolTip="Поиск в интернете"
+                                              ToolTip="{Binding SearchHint}"
                                               AutomationProperties.Name="Поиск в интернете"
                                               IsChecked="{Binding IsWebSearchEnabled}"
                                               Visibility="{Binding IsWebSearchSupported, Converter={StaticResource BoolToVisibility}}">
