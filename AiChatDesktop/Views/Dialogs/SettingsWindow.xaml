@@ -245,6 +245,19 @@
                 </StackPanel>
 
                 <StackPanel Grid.Row="6">
+                    <TextBlock Text="Пробные возможности профиля" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}" Margin="0,2,0,6"/>
+                    <WrapPanel>
+                        <ToggleButton Content="Разрешить изображения"
+                                      Style="{StaticResource CapabilityToggleStyle}"
+                                      IsChecked="{Binding AllowUnlistedVision, Mode=TwoWay}" Margin="0,0,8,6"/>
+                        <ToggleButton Content="Показывать веб-поиск"
+                                      Style="{StaticResource CapabilityToggleStyle}"
+                                      IsChecked="{Binding AllowUnlistedWebSearch, Mode=TwoWay}" Margin="0,0,0,6"/>
+                    </WrapPanel>
+                    <TextBlock Text="Для моделей вне списка. API может отклонить запрос. Поиск включается в чате отдельно и может стоить дополнительно."
+                               TextWrapping="Wrap" FontSize="12" Margin="0,0,0,14"
+                               Foreground="{StaticResource TextSecondaryBrush}"/>
                     <TextBlock Text="Системная инструкция"
                                Foreground="{StaticResource TextPrimaryBrush}"
                                Margin="0,0,0,4"/>

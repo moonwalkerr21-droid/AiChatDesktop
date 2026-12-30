@@ -2,14 +2,16 @@
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
-		<Nullable>enable</Nullable>
-		<ImplicitUsings>enable</ImplicitUsings>
 		<RootNamespace>AiChatDesktop.Application</RootNamespace>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\AiChatDesktop.Core\AiChatDesktop.Core.csproj" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<EmbeddedResource Include="..\AiChatDesktop\model-capabilities.json"
+		                  LogicalName="AiChatDesktop.DefaultCapabilities.json" />
+	</ItemGroup>
 </Project>

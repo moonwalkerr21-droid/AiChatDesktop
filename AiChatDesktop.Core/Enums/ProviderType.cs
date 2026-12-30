@@ -1,17 +1,18 @@
-﻿namespace AiChatDesktop.Core.Enums;
-
-/// <summary>
-/// Тип провайдера API для генерации ответов.
-/// </summary>
-public enum ProviderType
+﻿namespace AiChatDesktop.Core.Enums
 {
-    /// <summary>
-    /// Anthropic Messages API.
-    /// </summary>
-    Anthropic,
+	/// <summary>
+	/// Тип провайдера API для генерации ответов.
+	/// </summary>
+	public enum ProviderType
+	{
+		/// <summary>
+		/// Anthropic Messages API.
+		/// </summary>
+		Anthropic,
 
-    /// <summary>
-    /// OpenAI-совместимый API.
-    /// </summary>
-    OpenAiCompatible
+		/// <summary>
+		/// OpenAI-совместимый API.
+		/// </summary>
+		OpenAiCompatible
+	}
 }

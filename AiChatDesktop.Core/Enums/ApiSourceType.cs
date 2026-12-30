@@ -1,17 +1,18 @@
-﻿namespace AiChatDesktop.Core.Enums;
-
-/// <summary>
-/// Источник API: собственный сервер пользователя либо ProxyAPI.
-/// </summary>
-public enum ApiSourceType
+﻿namespace AiChatDesktop.Core.Enums
 {
 	/// <summary>
-	/// Свой API.
+	/// Источник API: собственный сервер пользователя либо ProxyAPI.
 	/// </summary>
-	CustomApi,
+	public enum ApiSourceType
+	{
+		/// <summary>
+		/// Свой API.
+		/// </summary>
+		CustomApi,
 
-	/// <summary>
-	/// ProxyAPI.
-	/// </summary>
-	ProxyApi
+		/// <summary>
+		/// ProxyAPI.
+		/// </summary>
+		ProxyApi
+	}
 }

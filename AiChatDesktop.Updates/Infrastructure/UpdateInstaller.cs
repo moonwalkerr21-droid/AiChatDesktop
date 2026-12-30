@@ -1,145 +1,48 @@
-﻿using AiChatDesktop.Core.Common;
-using AiChatDesktop.Core.Interfaces.Updates;
-using Microsoft.Extensions.Logging;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
-using System.Windows;
+using AiChatDesktop.Core.Common;
+using AiChatDesktop.Core.Interfaces.Updates;
+using Microsoft.Extensions.Logging;
 
-namespace AiChatDesktop.Updates.Infrastructure;
-
-/// <summary>
-/// Запускает отдельный процесс установки подготовленного обновления.
-/// </summary>
-public sealed class UpdateInstaller : IUpdateInstaller
+namespace AiChatDesktop.Updates.Infrastructure
 {
-    #region Data
-    private readonly ILogger<UpdateInstaller> _logger;
-    #endregion
+	/// <summary>
+	/// Запускает отдельный процесс установки подготовленного обновления.
+	/// </summary>
+	public sealed class UpdateInstaller : IUpdateInstaller
+	{
+		#region Data
+		#region Fields
+		private readonly ILogger<UpdateInstaller> _logger;
+		#endregion
+		#endregion
 
-    #region .ctor
-    /// <summary>
-    /// Инициализирует установщик обновлений.
-    /// </summary>
-    /// <param name="logger">Логгер.</param>
-    public UpdateInstaller(ILogger<UpdateInstaller> logger)
-    {
-        _logger = logger;
-    }
-    #endregion
+		#region .ctor
+		/// <summary>
+		/// Инициализирует установщик обновлений.
+		/// </summary>
+		/// <param name="logger">Логгер.</param>
+		public UpdateInstaller(ILogger<UpdateInstaller> logger)
+		{
+			_logger = logger
+				?? throw new ArgumentNullException(nameof(logger));
+		}
+		#endregion
 
-    #region Public
-    /// <inheritdoc />
-    public void LaunchUpdater(
-        string stagingDirectory,
-        string appDirectory,
-        bool keepSettings)
-    {
-        var exePath = Environment.ProcessPath
-            ?? Path.Combine(appDirectory, "AiChatDesktop.exe");
-
-        var exeName = Path.GetFileName(exePath);
-
-        var workDirectory = Path.GetDirectoryName(stagingDirectory)
-            ?? throw new InvalidOperationException(
-                "Не удалось определить рабочий каталог обновления.");
-
-        var scriptPath = Path.Combine(
-            workDirectory,
-            "apply_update.ps1");
-
-        var markerPath = Path.Combine(
-            appDirectory,
-            UpdateConstants.PendingMarkerFileName);
-
-        if (!File.Exists(Path.Combine(
-            stagingDirectory,
-            "AiChatDesktop.exe")))
-        {
-            throw new InvalidOperationException(
-                "В staging отсутствует AiChatDesktop.exe — обновление отменено.");
-        }
-
-        var marker = new JsonObject
-        {
-            ["keepSettings"] = keepSettings
-        };
-
-        AtomicFile.WriteAllText(
-            markerPath,
-            marker.ToJsonString());
-
-        try
-        {
-            var script = BuildUpdaterScript(
-                Environment.ProcessId,
-                stagingDirectory,
-                appDirectory,
-                exeName);
-
-            File.WriteAllText(
-                scriptPath,
-                script,
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
-                WorkingDirectory = workDirectory
-            };
-
-            startInfo.ArgumentList.Add("-NoProfile");
-            startInfo.ArgumentList.Add("-ExecutionPolicy");
-            startInfo.ArgumentList.Add("Bypass");
-            startInfo.ArgumentList.Add("-WindowStyle");
-            startInfo.ArgumentList.Add("Hidden");
-            startInfo.ArgumentList.Add("-File");
-            startInfo.ArgumentList.Add(scriptPath);
-
-            using var process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException(
-                    "Не удалось запустить процесс установки обновления.");
-
-            _logger.LogInformation(
-                "Отдельный процесс установки обновления запущен. PID={ProcessId}.",
-                process.Id);
-
-            System.Windows.Application.Current.Dispatcher.Invoke(
-                () => System.Windows.Application.Current.Shutdown());
-        }
-        catch
-        {
-            try
-            {
-                File.Delete(markerPath);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Не удалось удалить маркер ожидающего обновления.");
-            }
-
-            throw;
-        }
-    }
-    #endregion
-
-    #region Private
-    /// <summary>
-    /// Создаёт PowerShell-скрипт, устанавливающий обновление после закрытия приложения.
-    /// </summary>
-    private static string BuildUpdaterScript(
-        int currentPid,
-        string stagingDirectory,
-        string appDirectory,
-        string exeName)
-    {
-        return $$"""
+		#region Private
+		/// <summary>
+		/// Создаёт PowerShell-скрипт, устанавливающий обновление после закрытия приложения.
+		/// </summary>
+		private static string BuildUpdaterScript(
+			int currentPid,
+			string stagingDirectory,
+			string appDirectory,
+			string exeName
+		)
+		{
+			return $$"""
 			$ErrorActionPreference = 'Continue'
 			$pidToWait = {{currentPid}}
 			$staging   = '{{stagingDirectory.Replace("'", "''")}}'
@@ -205,6 +108,109 @@ public sealed class UpdateInstaller : IUpdateInstaller
 
 			"=== updater finished ===" | Out-File $log -Append -Encoding UTF8
 			""";
-    }
-    #endregion
+		}
+		#endregion
+
+		#region IUpdateInstaller members
+		/// <inheritdoc />
+		public void LaunchUpdater(
+			string stagingDirectory,
+			string appDirectory,
+			bool keepSettings
+		)
+		{
+			var exePath = Environment.ProcessPath
+				?? Path.Combine(appDirectory, "AiChatDesktop.exe");
+
+			var exeName = Path.GetFileName(exePath);
+
+			var workDirectory = Path.GetDirectoryName(stagingDirectory)
+				?? throw new InvalidOperationException(
+					"Не удалось определить рабочий каталог обновления.");
+
+			var scriptPath = Path.Combine(
+				workDirectory,
+				"apply_update.ps1");
+
+			var markerPath = Path.Combine(
+				appDirectory,
+				UpdateConstants.PendingMarkerFileName);
+
+			if (!File.Exists(Path.Combine(
+				stagingDirectory,
+				"AiChatDesktop.exe")))
+			{
+				throw new InvalidOperationException(
+					"В staging отсутствует AiChatDesktop.exe — обновление отменено.");
+			}
+
+			var marker = new JsonObject
+			{
+				["keepSettings"] = keepSettings
+			};
+
+			AtomicFile.WriteAllText(
+				markerPath,
+				marker.ToJsonString());
+
+			try
+			{
+				var script = BuildUpdaterScript(
+					Environment.ProcessId,
+					stagingDirectory,
+					appDirectory,
+					exeName);
+
+				File.WriteAllText(
+					scriptPath,
+					script,
+					new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+				var startInfo = new ProcessStartInfo
+				{
+					FileName = "powershell.exe",
+					UseShellExecute = false,
+					CreateNoWindow = true,
+					WindowStyle = ProcessWindowStyle.Hidden,
+					WorkingDirectory = workDirectory
+				};
+
+				startInfo.ArgumentList.Add("-NoProfile");
+				startInfo.ArgumentList.Add("-ExecutionPolicy");
+				startInfo.ArgumentList.Add("Bypass");
+				startInfo.ArgumentList.Add("-WindowStyle");
+				startInfo.ArgumentList.Add("Hidden");
+				startInfo.ArgumentList.Add("-File");
+				startInfo.ArgumentList.Add(scriptPath);
+
+				using (var process = Process.Start(startInfo)
+					?? throw new InvalidOperationException(
+						"Не удалось запустить процесс установки обновления."))
+				{
+					_logger.LogInformation(
+						"Отдельный процесс установки обновления запущен. PID={ProcessId}.",
+						process.Id);
+
+					System.Windows.Application.Current.Dispatcher.Invoke(
+						() => System.Windows.Application.Current.Shutdown());
+				}
+			}
+			catch
+			{
+				try
+				{
+					File.Delete(markerPath);
+				}
+				catch (Exception ex)
+				{
+					_logger.LogWarning(
+						ex,
+						"Не удалось удалить маркер ожидающего обновления.");
+				}
+
+				throw;
+			}
+		}
+		#endregion
+	}
 }

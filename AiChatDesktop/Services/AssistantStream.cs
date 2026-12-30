@@ -1,44 +1,72 @@
-﻿using AiChatDesktop.Core.Interfaces;
+﻿using System.Windows.Threading;
+using AiChatDesktop.Core.Interfaces;
 using AiChatDesktop.Core.Models;
 using AiChatDesktop.Infrastructure;
-using System.Windows.Threading;
 
-namespace AiChatDesktop.Services;
-
-/// <summary>
-/// Связывает поток провайдера с буфером обновления сообщения WPF.
-/// </summary>
-public sealed class AssistantStream(IChatGenerationService generation)
+namespace AiChatDesktop.Services
 {
-	#region Public
 	/// <summary>
-	/// Обрабатывает поток в фоне и завершает буфер в диспетчере интерфейса.
+	/// Связывает поток провайдера с буфером обновления сообщения WPF.
 	/// </summary>
-	public async Task RunAsync(
-		Chat chat,
-		IReadOnlyList<Message> history,
-		Message answer,
-		bool search,
-		CancellationToken token)
+	public sealed class AssistantStream
 	{
-		using var buffer = new MessageStreamUpdateBuffer(
-			answer,
-			Dispatcher.CurrentDispatcher);
+		#region Data
+		#region Fields
+		private readonly IChatGenerationService _generation;
+		#endregion
+		#endregion
 
-		try
+		#region .ctor
+		/// <summary>
+		/// Инициализирует новый экземпляр типа <see cref="AssistantStream" />.
+		/// </summary>
+		/// <param name="generation">Сервис генерации ответов.</param>
+		public AssistantStream(
+			IChatGenerationService generation
+		)
 		{
-			var stream = generation.GenerateAsync(chat, history, search, token);
+			_generation = generation
+				?? throw new ArgumentNullException(nameof(generation));
+		}
+		#endregion
 
-			await foreach (var chunk in stream.WithCancellation(token).ConfigureAwait(false))
+		#region Public
+		/// <summary>
+		/// Обрабатывает поток в фоне и завершает буфер в диспетчере интерфейса.
+		/// </summary>
+		/// <param name="chat">Чат для выполнения операции.</param>
+		/// <param name="history">История сообщений.</param>
+		/// <param name="answer">Сообщение для накопления ответа.</param>
+		/// <param name="search">Признак использования веб-поиска.</param>
+		/// <param name="token">Токен отмены.</param>
+		public async Task RunAsync(
+			Chat chat,
+			IReadOnlyList<Message> history,
+			Message answer,
+			bool search,
+			CancellationToken token
+		)
+		{
+			using (var buffer = new MessageStreamUpdateBuffer(
+				answer,
+				Dispatcher.CurrentDispatcher))
 			{
-				token.ThrowIfCancellationRequested();
-				buffer.Append(chunk);
+				try
+				{
+					var stream = _generation.GenerateAsync(chat, history, search, token);
+
+					await foreach (var chunk in stream.WithCancellation(token).ConfigureAwait(false))
+					{
+						token.ThrowIfCancellationRequested();
+						buffer.Append(chunk);
+					}
+				}
+				finally
+				{
+					buffer.Complete();
+				}
 			}
 		}
-		finally
-		{
-			buffer.Complete();
-		}
+		#endregion
 	}
-	#endregion
 }

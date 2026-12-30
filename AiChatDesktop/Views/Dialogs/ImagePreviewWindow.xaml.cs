@@ -1,238 +1,260 @@
-﻿using AiChatDesktop.Core.Models;
-using Microsoft.Win32;
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using AiChatDesktop.Core.Models;
+using Microsoft.Win32;
 
-namespace AiChatDesktop.Views.Dialogs;
-
-/// <summary>
-/// Окно просмотра изображения.
-/// </summary>
-public partial class ImagePreviewWindow : Window
+namespace AiChatDesktop.Views.Dialogs
 {
-	#region Data
-	private readonly Attachment _file;
-	private readonly byte[] _bytes;
-	private readonly BitmapSource _bitmap;
-
-	private double _scale = 1;
-	private bool _fit = true;
-	#endregion
-
-	#region Properties
-	private Point Center => new(
-		Viewport.ViewportWidth / 2,
-		Viewport.ViewportHeight / 2);
-	#endregion
-
-	#region .ctor
 	/// <summary>
-	/// Инициализирует окно просмотра изображения.
+	/// Окно просмотра изображения.
 	/// </summary>
-	public ImagePreviewWindow(
-		Attachment file,
-		byte[] bytes,
-		BitmapSource bitmap)
+	public partial class ImagePreviewWindow : Window
 	{
-		_file = file;
-		_bytes = bytes;
-		_bitmap = bitmap;
+		#region Data
+		#region Fields
+		private readonly Attachment _file;
 
-		InitializeComponent();
+		private readonly byte[] _bytes;
 
-		Title = file.FileName;
+		private readonly BitmapSource _bitmap;
 
-		Photo.Source = bitmap;
+		private double _scale = 1;
 
-		Width = Math.Min(
-			Width,
-			SystemParameters.WorkArea.Width * 0.9);
+		private bool _fit = true;
+		#endregion
+		#endregion
 
-		Height = Math.Min(
-			Height,
-			SystemParameters.WorkArea.Height * 0.9);
+		#region Properties
+		private Point Center => new(
+			Viewport.ViewportWidth / 2,
+			Viewport.ViewportHeight / 2);
+		#endregion
 
-		Loaded += (_, _) => Fit();
-	}
-	#endregion
+		#region .ctor
+		/// <summary>
+		/// Инициализирует окно просмотра изображения.
+		/// </summary>
+		/// <param name="file">Метаданные изображения.</param>
+		/// <param name="bytes">Данные изображения.</param>
+		/// <param name="bitmap">Декодированное изображение.</param>
+		public ImagePreviewWindow(
+			Attachment file,
+			byte[] bytes,
+			BitmapSource bitmap
+		)
+		{
+			_file = file;
+			_bytes = bytes;
+			_bitmap = bitmap;
 
-	#region Private
-	/// <summary>
-	/// Вписывает изображение в доступную область.
-	/// </summary>
-	private void Fit()
-	{
-		_fit = true;
+			InitializeComponent();
 
-		var width = (Viewport.ActualWidth - 16)
-					/ _bitmap.PixelWidth;
+			Title = file.FileName;
 
-		var height = (Viewport.ActualHeight - 16)
-					 / _bitmap.PixelHeight;
+			Photo.Source = bitmap;
 
-		Scale(Math.Min(
-			1,
-			Math.Min(width, height)));
-	}
+			Width = Math.Min(
+				Width,
+				SystemParameters.WorkArea.Width * 0.9);
 
-	/// <summary>
-	/// Применяет заданный масштаб.
-	/// </summary>
-	private void Scale(double value)
-	{
-		_scale = Math.Clamp(value, 0.01, 8);
+			Height = Math.Min(
+				Height,
+				SystemParameters.WorkArea.Height * 0.9);
 
-		Photo.Width = _bitmap.PixelWidth * _scale;
+			Loaded += (_, _) => Fit();
+		}
+		#endregion
 
-		Photo.Height = _bitmap.PixelHeight * _scale;
+		#region Private
+		/// <summary>
+		/// Вписывает изображение в доступную область.
+		/// </summary>
+		private void Fit()
+		{
+			_fit = true;
 
-		ScaleLabel.Content = _scale.ToString("P0");
-	}
+			var width = (Viewport.ActualWidth - 16)
+				/ _bitmap.PixelWidth;
 
-	/// <summary>
-	/// Изменяет масштаб относительно указанной точки.
-	/// </summary>
-	private void Zoom(
-		double factor,
-		Point point)
-	{
-		_fit = false;
+			var height = (Viewport.ActualHeight - 16)
+				/ _bitmap.PixelHeight;
 
-		var local = Viewport.TranslatePoint(
-			point,
-			Photo);
+			Scale(Math.Min(
+				1,
+				Math.Min(width, height)));
+		}
 
-		var previous = _scale;
+		/// <summary>
+		/// Применяет заданный масштаб.
+		/// </summary>
+		private void Scale(double value)
+		{
+			_scale = Math.Clamp(value, 0.01, 8);
 
-		Scale(_scale * factor);
+			Photo.Width = _bitmap.PixelWidth * _scale;
 
-		Viewport.UpdateLayout();
+			Photo.Height = _bitmap.PixelHeight * _scale;
 
-		var ratio = _scale / previous;
+			ScaleLabel.Content = _scale.ToString("P0");
+		}
 
-		Viewport.ScrollToHorizontalOffset(
-			local.X * ratio - point.X);
+		/// <summary>
+		/// Изменяет масштаб относительно указанной точки.
+		/// </summary>
+		private void Zoom(
+			double factor,
+			Point point
+		)
+		{
+			_fit = false;
 
-		Viewport.ScrollToVerticalOffset(
-			local.Y * ratio - point.Y);
-	}
-	#endregion
+			var local = Viewport.TranslatePoint(
+				point,
+				Photo);
 
-	#region Event handlers
-	private void OnPlus(
-		object sender,
-		RoutedEventArgs e)
-	{
-		Zoom(1.2, Center);
-	}
+			var previous = _scale;
 
-	private void OnMinus(
-		object sender,
-		RoutedEventArgs e)
-	{
-		Zoom(1 / 1.2, Center);
-	}
+			Scale(_scale * factor);
 
-	private void OnFit(
-		object sender,
-		RoutedEventArgs e)
-	{
-		Fit();
-	}
+			Viewport.UpdateLayout();
 
-	private void OnResize(
-		object sender,
-		SizeChangedEventArgs e)
-	{
-		if (_fit && IsLoaded)
+			var ratio = _scale / previous;
+
+			Viewport.ScrollToHorizontalOffset(
+				local.X * ratio - point.X);
+
+			Viewport.ScrollToVerticalOffset(
+				local.Y * ratio - point.Y);
+		}
+
+		private void OnPlus(
+			object sender,
+			RoutedEventArgs e
+		)
+		{
+			Zoom(1.2, Center);
+		}
+
+		private void OnMinus(
+			object sender,
+			RoutedEventArgs e
+		)
+		{
+			Zoom(1 / 1.2, Center);
+		}
+
+		private void OnFit(
+			object sender,
+			RoutedEventArgs e
+		)
 		{
 			Fit();
 		}
-	}
 
-	private void OnWheel(
-		object sender,
-		MouseWheelEventArgs e)
-	{
-		e.Handled = true;
-
-		Zoom(
-			e.Delta > 0 ? 1.2 : 1 / 1.2,
-			e.GetPosition(Viewport));
-	}
-
-	private void OnKey(
-		object sender,
-		KeyEventArgs e)
-	{
-		if (e.Key == Key.Escape)
+		private void OnResize(
+			object sender,
+			SizeChangedEventArgs e
+		)
 		{
-			e.Handled = true;
-
-			Close();
-		}
-		else if (e.Key == Key.C
-				 && Keyboard.Modifiers == ModifierKeys.Control)
-		{
-			e.Handled = true;
-
-			OnCopy(sender, e);
-		}
-	}
-
-	private void OnCopy(
-		object sender,
-		RoutedEventArgs e)
-	{
-		try
-		{
-			Clipboard.SetImage(_bitmap);
-		}
-		catch (Exception ex)
-		{
-			MessageBox.Show(
-				this,
-				ex.Message,
-				"Ошибка копирования");
-		}
-	}
-
-	private async void OnSave(
-		object sender,
-		RoutedEventArgs e)
-	{
-		var png = _file.MediaType == "image/png";
-
-		var dialog = new SaveFileDialog
-		{
-			FileName = Path.GetFileName(_file.FileName),
-
-			DefaultExt = png
-				? ".png"
-				: ".jpg",
-
-			Filter = png
-				? "PNG|*.png"
-				: "JPEG|*.jpg;*.jpeg"
-		};
-
-		try
-		{
-			if (dialog.ShowDialog(this) == true)
+			if (_fit && IsLoaded)
 			{
-				await File.WriteAllBytesAsync(
-					dialog.FileName,
-					_bytes);
+				Fit();
 			}
 		}
-		catch (Exception ex)
+
+		private void OnWheel(
+			object sender,
+			MouseWheelEventArgs e
+		)
 		{
-			MessageBox.Show(
-				ex.Message,
-				"Ошибка сохранения");
+			e.Handled = true;
+
+			Zoom(
+				e.Delta > 0 ? 1.2 : 1 / 1.2,
+				e.GetPosition(Viewport));
 		}
+
+		private void OnKey(
+			object sender,
+			KeyEventArgs e
+		)
+		{
+			if (e.Key == Key.Escape)
+			{
+				e.Handled = true;
+
+				Close();
+			}
+			else if (e.Key == Key.C
+				&& Keyboard.Modifiers == ModifierKeys.Control)
+			{
+				e.Handled = true;
+
+				OnCopy(sender, e);
+			}
+		}
+
+		private void OnCopy(
+			object sender,
+			RoutedEventArgs e
+		)
+		{
+			try
+			{
+				Clipboard.SetImage(_bitmap);
+			}
+			catch (Exception ex)
+			{
+				MessageBox.Show(
+					this,
+					ex.Message,
+					"Ошибка копирования");
+			}
+		}
+
+		private async void OnSave(
+			object sender,
+			RoutedEventArgs e
+		)
+		{
+			await SaveImageAsync();
+		}
+
+		private async Task SaveImageAsync()
+		{
+			var png = _file.MediaType == "image/png";
+
+			var dialog = new SaveFileDialog
+			{
+				FileName = Path.GetFileName(_file.FileName),
+
+				DefaultExt = png
+					? ".png"
+					: ".jpg",
+
+				Filter = png
+					? "PNG|*.png"
+					: "JPEG|*.jpg;*.jpeg"
+			};
+
+			try
+			{
+				if (dialog.ShowDialog(this) == true)
+				{
+					await File.WriteAllBytesAsync(
+						dialog.FileName,
+						_bytes);
+				}
+			}
+			catch (Exception ex)
+			{
+				MessageBox.Show(
+					ex.Message,
+					"Ошибка сохранения");
+			}
+		}
+		#endregion
 	}
-	#endregion
 }

@@ -1,22 +1,23 @@
-﻿namespace AiChatDesktop.Providers.Networking;
-
-/// <summary>
-/// Формат API-запроса.
-/// </summary>
-internal enum ChatEndpoint
+﻿namespace AiChatDesktop.Providers.Networking
 {
 	/// <summary>
-	/// OpenAI Chat Completions API.
+	/// Формат API-запроса.
 	/// </summary>
-	ChatCompletions,
+	internal enum ChatEndpoint
+	{
+		/// <summary>
+		/// OpenAI Chat Completions API.
+		/// </summary>
+		ChatCompletions,
 
-	/// <summary>
-	/// OpenAI Responses API.
-	/// </summary>
-	Responses,
+		/// <summary>
+		/// OpenAI Responses API.
+		/// </summary>
+		Responses,
 
-	/// <summary>
-	/// Anthropic Messages API.
-	/// </summary>
-	Anthropic
+		/// <summary>
+		/// Anthropic Messages API.
+		/// </summary>
+		Anthropic
+	}
 }

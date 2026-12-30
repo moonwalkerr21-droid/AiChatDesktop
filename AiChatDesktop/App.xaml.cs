@@ -1,4 +1,6 @@
-﻿using AiChatDesktop.Core.Interfaces;
+﻿using System.IO;
+using System.Windows;
+using AiChatDesktop.Core.Interfaces;
 using AiChatDesktop.Core.Interfaces.Updates;
 using AiChatDesktop.Core.Models;
 using AiChatDesktop.Infrastructure;
@@ -7,174 +9,182 @@ using AiChatDesktop.ViewModels.Dialogs;
 using AiChatDesktop.Views;
 using AiChatDesktop.Views.Dialogs;
 using Microsoft.Extensions.DependencyInjection;
-using System.IO;
-using System.Windows;
 
-namespace AiChatDesktop;
-
-/// <summary>
-/// Точка входа приложения и управление жизненным циклом.
-/// </summary>
-public partial class App : System.Windows.Application
+namespace AiChatDesktop
 {
-    #region Data
-    private IServiceProvider? _serviceProvider;
-    #endregion
+	/// <summary>
+	/// Точка входа приложения и управление жизненным циклом.
+	/// </summary>
+	public partial class App : System.Windows.Application
+	{
+		#region Data
+		#region Fields
+		private IServiceProvider? _serviceProvider;
+		#endregion
+		#endregion
 
-    #region Public
-    /// <inheritdoc />
-    protected override async void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
+		#region Overrided
+		/// <inheritdoc />
+		protected override async void OnStartup(StartupEventArgs e)
+		{
+			base.OnStartup(e);
+			await StartApplicationAsync();
+		}
 
-        try
-        {
-            var services = new ServiceCollection();
+		/// <inheritdoc />
+		protected override void OnExit(ExitEventArgs e)
+		{
+			try
+			{
+				(_serviceProvider as IDisposable)?.Dispose();
+			}
+			catch (Exception ex)
+			{
+				LogUpdate($"Service provider dispose error: {ex}");
+			}
 
-            services.AddApplicationServices();
+			base.OnExit(e);
+		}
+		#endregion
 
-            _serviceProvider = services.BuildServiceProvider();
+		#region Private
+		private async Task StartApplicationAsync()
+		{
+			try
+			{
+				var services = new ServiceCollection();
 
-            _serviceProvider
-                .GetRequiredService<ISettingsMigrationService>()
-                .ApplyPendingSettingsMerge();
+				services.AddApplicationServices();
 
-            _serviceProvider
-                .GetRequiredService<ISettingsService>()
-                .Load();
+				_serviceProvider = services.BuildServiceProvider();
 
-            await Task.Run(() => _serviceProvider.GetRequiredService<IChatStorageService>());
-            await _serviceProvider.GetRequiredService<SidebarViewModel>().InitializeAsync();
+				_serviceProvider
+					.GetRequiredService<ISettingsMigrationService>()
+					.ApplyPendingSettingsMerge();
 
-            var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+				_serviceProvider
+					.GetRequiredService<ISettingsService>()
+					.Load();
 
-            mainWindow.Show();
+				await Task.Run(() => _serviceProvider.GetRequiredService<IChatStorageService>());
+				await _serviceProvider.GetRequiredService<SidebarViewModel>().InitializeAsync();
 
-            _ = CheckForUpdatesAsync();
-        }
-        catch (Exception ex)
-        {
-            LogUpdate($"Startup error: {ex}");
+				var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
 
-            MessageBox.Show(
-                $"Не удалось запустить AiChatDesktop:\n{ex.Message}",
-                "Ошибка запуска",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+				mainWindow.Show();
 
-            Shutdown(-1);
-        }
-    }
+				await CheckForUpdatesAsync();
+			}
+			catch (Exception ex)
+			{
+				LogUpdate($"Startup error: {ex}");
 
-    /// <inheritdoc />
-    protected override void OnExit(ExitEventArgs e)
-    {
-        try
-        {
-            (_serviceProvider as IDisposable)?.Dispose();
-        }
-        catch (Exception ex)
-        {
-            LogUpdate($"Service provider dispose error: {ex}");
-        }
+				MessageBox.Show(
+					$"Не удалось запустить AiChatDesktop:\n{ex.Message}",
+					"Ошибка запуска",
+					MessageBoxButton.OK,
+					MessageBoxImage.Error);
 
-        base.OnExit(e);
-    }
-    #endregion
+				Shutdown(-1);
+			}
+		}
 
-    #region Private
-    /// <summary>
-    /// Проверяет наличие обновления и при необходимости показывает окно установки.
-    /// </summary>
-    private async Task CheckForUpdatesAsync()
-    {
-        try
-        {
-            if (_serviceProvider is null)
-            {
-                return;
-            }
+		/// <summary>
+		/// Проверяет наличие обновления и при необходимости показывает окно установки.
+		/// </summary>
+		private async Task CheckForUpdatesAsync()
+		{
+			try
+			{
+				if (_serviceProvider is null)
+				{
+					return;
+				}
 
-            var updateService = _serviceProvider.GetRequiredService<IUpdateService>();
+				var updateService = _serviceProvider.GetRequiredService<IUpdateService>();
 
-            var update = await updateService.CheckForUpdatesAsync(
-                CancellationToken.None);
+				var update = await updateService.CheckForUpdatesAsync(
+					CancellationToken.None);
 
-            if (update is null)
-            {
-                return;
-            }
+				if (update is null)
+				{
+					return;
+				}
 
-            var mainWindow = MainWindow;
+				var mainWindow = MainWindow;
 
-            if (mainWindow is null)
-            {
-                return;
-            }
+				if (mainWindow is null)
+				{
+					return;
+				}
 
-            var availableViewModel = new UpdateAvailableViewModel(update);
+				var availableViewModel = new UpdateAvailableViewModel(update);
 
-            var availableWindow = new UpdateAvailableWindow(availableViewModel)
-            {
-                Owner = mainWindow
-            };
+				var availableWindow = new UpdateAvailableWindow(availableViewModel)
+				{
+					Owner = mainWindow
+				};
 
-            if (availableWindow.ShowDialog() != true)
-            {
-                return;
-            }
+				if (availableWindow.ShowDialog() != true)
+				{
+					return;
+				}
 
-            var progressViewModel = new UpdateProgressViewModel();
+				var progressViewModel = new UpdateProgressViewModel();
 
-            var progressWindow = new UpdateProgressWindow(progressViewModel)
-            {
-                Owner = mainWindow
-            };
+				var progressWindow = new UpdateProgressWindow(progressViewModel)
+				{
+					Owner = mainWindow
+				};
 
-            progressWindow.Show();
+				progressWindow.Show();
 
-            var progress = new Progress<UpdateProgressInfo>(
-                progressViewModel.Report);
+				var progress = new Progress<UpdateProgressInfo>(
+					progressViewModel.Report);
 
-            try
-            {
-                await updateService.InstallUpdateAsync(
-                    update,
-                    availableViewModel.KeepSettings,
-                    progress,
-                    CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                LogUpdate($"Update install error: {ex}");
+				try
+				{
+					await updateService.InstallUpdateAsync(
+						update,
+						availableViewModel.KeepSettings,
+						progress,
+						CancellationToken.None);
+				}
+				catch (Exception ex)
+				{
+					LogUpdate($"Update install error: {ex}");
 
-                progressViewModel.Fail(ex.Message);
-            }
-        }
-        catch (Exception ex)
-        {
-            LogUpdate($"Update check failed: {ex}");
-        }
-    }
+					progressViewModel.Fail(ex.Message);
+				}
+			}
+			catch (Exception ex)
+			{
+				LogUpdate($"Update check failed: {ex}");
+			}
+		}
 
-    /// <summary>
-    /// Записывает диагностическое сообщение механизма обновления.
-    /// </summary>
-    private static void LogUpdate(string message)
-    {
-        try
-        {
-            var path = Path.Combine(
-                Path.GetTempPath(),
-                "AiChatDesktop_update.log");
+		/// <summary>
+		/// Записывает диагностическое сообщение механизма обновления.
+		/// </summary>
+		private static void LogUpdate(string message)
+		{
+			try
+			{
+				var path = Path.Combine(
+					Path.GetTempPath(),
+					"AiChatDesktop_update.log");
 
-            File.AppendAllText(
-                path,
-                $"[{DateTime.Now:O}] {message}{Environment.NewLine}");
-        }
-        catch
-        {
-        }
-    }
-    #endregion
+				File.AppendAllText(
+					path,
+					$"[{DateTime.Now:O}] {message}{Environment.NewLine}");
+			}
+			catch (Exception ex) when (ex is IOException
+				or UnauthorizedAccessException
+				or System.Security.SecurityException)
+			{
+				System.Diagnostics.Trace.TraceWarning("Не удалось записать журнал обновления. {0}", ex.GetType().Name);
+			}
+		}
+		#endregion
+	}
 }

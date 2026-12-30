@@ -1,0 +1,10 @@
+﻿<Project>
+	<PropertyGroup>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<PublishDocumentationFile>false</PublishDocumentationFile>
+		<PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+		<RepositoryUrl>https://github.com/moonwalkerr21-droid/AiChatDesktop</RepositoryUrl>
+	</PropertyGroup>
+</Project>
