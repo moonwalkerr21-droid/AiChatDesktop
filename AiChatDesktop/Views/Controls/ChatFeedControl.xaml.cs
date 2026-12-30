@@ -1,6 +1,6 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
+using AiChatDesktop.Themes;
 using AiChatDesktop.ViewModels;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,189 +9,375 @@ using System.Windows.Threading;
 namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
-/// Логика ленты сообщений: управление подписками и ненавязчивая автопрокрутка.
+/// Виртуализированная лента сообщений с сохранением позиции прокрутки.
 /// </summary>
 public partial class ChatFeedControl : UserControl
 {
-	private readonly HashSet<Message> _subscribedMessages = new();
-	private ChatFeedViewModel? _viewModel;
-	private bool _isNearBottom = true;
-	private bool _scrollToEndQueued;
+	#region Data
+	private readonly Dictionary<
+		Guid,
+		(Guid Id, double Y, double Offset)> _positions = new();
 
+	private ChatFeedViewModel? _vm;
+
+	private ScrollViewer? _scroll;
+
+	private VirtualizingStackPanel? _panel;
+
+	private Guid _chat;
+
+	private int _version;
+
+	private bool _restoring;
+
+	private bool _follow = true;
+
+	private DispatcherOperation? _bottom;
+	#endregion
+
+	#region .ctor
+	/// <summary>
+	/// Инициализирует ленту сообщений.
+	/// </summary>
 	public ChatFeedControl()
 	{
 		InitializeComponent();
 
-		DataContextChanged += OnDataContextChanged;
-		Loaded += OnLoaded;
-		Unloaded += OnUnloaded;
-		MessageScroll.ScrollChanged += OnMessageScrollChanged;
-	}
+		Loaded += (_, _) => Attach();
 
-	private void OnLoaded(object sender, RoutedEventArgs e)
-	{
-		AttachToViewModel();
-		_isNearBottom = true;
-		QueueScrollToEnd(force: true);
-	}
+		Unloaded += (_, _) => Detach();
 
-	private void OnUnloaded(object sender, RoutedEventArgs e)
-	{
-		DetachFromViewModel();
-	}
-
-	private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
-	{
-		AttachToViewModel();
-	}
-
-	private void AttachToViewModel()
-	{
-		DetachFromViewModel();
-
-		_viewModel = DataContext as ChatFeedViewModel;
-		if (_viewModel is null)
+		DataContextChanged += (_, _) =>
 		{
-			return;
-		}
-
-		_viewModel.Messages.CollectionChanged += OnMessagesChanged;
-		SynchronizeMessageSubscriptions();
-		_isNearBottom = true;
-
-		if (IsLoaded)
-		{
-			QueueScrollToEnd(force: true);
-		}
-	}
-
-	private void DetachFromViewModel()
-	{
-		if (_viewModel is not null)
-		{
-			_viewModel.Messages.CollectionChanged -= OnMessagesChanged;
-		}
-
-		foreach (var message in _subscribedMessages)
-		{
-			message.PropertyChanged -= OnMessagePropertyChanged;
-		}
-
-		_subscribedMessages.Clear();
-		_viewModel = null;
-	}
-
-	private void SynchronizeMessageSubscriptions()
-	{
-		if (_viewModel is null)
-		{
-			return;
-		}
-
-		var currentMessages = new HashSet<Message>(_viewModel.Messages);
-
-		foreach (var oldMessage in _subscribedMessages.Except(currentMessages).ToList())
-		{
-			oldMessage.PropertyChanged -= OnMessagePropertyChanged;
-			_subscribedMessages.Remove(oldMessage);
-		}
-
-		foreach (var newMessage in currentMessages.Except(_subscribedMessages))
-		{
-			newMessage.PropertyChanged += OnMessagePropertyChanged;
-			_subscribedMessages.Add(newMessage);
-		}
-	}
-
-	private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
-	{
-		if (_viewModel is null)
-		{
-			return;
-		}
-
-		var wasAtBottom = _isNearBottom;
-
-		if (e.Action == NotifyCollectionChangedAction.Reset)
-		{
-			SynchronizeMessageSubscriptions();
-			_isNearBottom = true;
-			QueueScrollToEnd(force: true);
-			return;
-		}
-
-		if (e.OldItems is not null)
-		{
-			foreach (Message oldMessage in e.OldItems)
+			if (IsLoaded)
 			{
-				Unsubscribe(oldMessage);
+				Detach();
+
+				Attach();
 			}
-		}
-
-		if (e.NewItems is not null)
-		{
-			foreach (Message newMessage in e.NewItems)
-			{
-				Subscribe(newMessage);
-			}
-		}
-
-		if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace)
-		{
-			QueueScrollToEnd(force: false, wasNearBottom: wasAtBottom);
-		}
+		};
 	}
+	#endregion
 
-	private void Subscribe(Message message)
+	#region Subscriptions
+	/// <summary>
+	/// Подключает обработчики событий ленты.
+	/// </summary>
+	private void Attach()
 	{
-		if (_subscribedMessages.Add(message))
-		{
-			message.PropertyChanged += OnMessagePropertyChanged;
-		}
-	}
-
-	private void Unsubscribe(Message message)
-	{
-		if (_subscribedMessages.Remove(message))
-		{
-			message.PropertyChanged -= OnMessagePropertyChanged;
-		}
-	}
-
-	private void OnMessagePropertyChanged(object? sender, PropertyChangedEventArgs e)
-	{
-		if (e.PropertyName is nameof(Message.Text)
-			or nameof(Message.ReasoningText))
-		{
-			QueueScrollToEnd();
-		}
-	}
-
-	private void OnMessageScrollChanged(object sender, ScrollChangedEventArgs e)
-	{
-		const double bottomThreshold = 48.0;
-		_isNearBottom = MessageScroll.ScrollableHeight - MessageScroll.VerticalOffset <= bottomThreshold;
-	}
-
-	private void QueueScrollToEnd(bool force = false, bool? wasNearBottom = null)
-	{
-		var shouldScroll = force || (wasNearBottom ?? _isNearBottom);
-		if (!shouldScroll || _scrollToEndQueued || !IsLoaded)
+		if (_vm != null
+			|| DataContext is not ChatFeedViewModel vm)
 		{
 			return;
 		}
 
-		_scrollToEndQueued = true;
-		Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-		{
-			_scrollToEndQueued = false;
+		Feed.ApplyTemplate();
 
-			if (!IsLoaded || (!force && !_isNearBottom))
+		_scroll = (ScrollViewer)Feed.Template.FindName(
+			"Viewport",
+			Feed);
+
+		_panel = (VirtualizingStackPanel)Feed.Template.FindName(
+			"Rows",
+			Feed);
+
+		_scroll.ScrollChanged += OnScroll;
+
+		_vm = vm;
+
+		vm.PropertyChanged += OnChanged;
+
+		SwitchFeed();
+	}
+
+	/// <summary>
+	/// Освобождает подписки ленты.
+	/// </summary>
+	private void Detach()
+	{
+		Remember();
+
+		_version++;
+
+		_bottom?.Abort();
+
+		_bottom = null;
+
+		if (_vm != null)
+		{
+			_vm.PropertyChanged -= OnChanged;
+		}
+
+		if (_scroll != null)
+		{
+			_scroll.ScrollChanged -= OnScroll;
+		}
+
+		Feed.ItemsSource = null;
+
+		_vm = null;
+
+		_scroll = null;
+
+		_panel = null;
+
+		_chat = Guid.Empty;
+	}
+
+	/// <summary>
+	/// Обрабатывает замену коллекции сообщений.
+	/// </summary>
+	private void OnChanged(
+		object? sender,
+		PropertyChangedEventArgs e)
+	{
+		if (e.PropertyName == nameof(ChatFeedViewModel.Messages))
+		{
+			SwitchFeed();
+		}
+	}
+	#endregion
+
+	#region Scroll position
+	/// <summary>
+	/// Запоминает положение текущего чата.
+	/// </summary>
+	private void Remember()
+	{
+		if (_chat == Guid.Empty
+			|| _scroll == null
+			|| _panel == null
+			|| _restoring)
+		{
+			return;
+		}
+
+		if (_follow)
+		{
+			_positions.Remove(_chat);
+
+			return;
+		}
+
+		foreach (var row in _panel.Children.OfType<ListBoxItem>())
+		{
+			if (row.DataContext is not Message message
+				|| !row.IsArrangeValid)
 			{
+				continue;
+			}
+
+			var y = row.TranslatePoint(
+				new Point(),
+				_scroll).Y;
+
+			if (y + row.ActualHeight > 0
+				&& y < _scroll.ViewportHeight)
+			{
+				_positions[_chat] = (
+					message.Id,
+					y,
+					_scroll.VerticalOffset);
+
 				return;
 			}
+		}
 
-			MessageScroll.ScrollToEnd();
-		}));
+		_positions[_chat] = (
+			Guid.Empty,
+			0,
+			_scroll.VerticalOffset);
 	}
+
+	/// <summary>
+	/// Переключает коллекцию сообщений и восстанавливает прокрутку.
+	/// </summary>
+	private void SwitchFeed()
+	{
+		if (_vm == null || _scroll == null)
+		{
+			return;
+		}
+
+		Remember();
+
+		var version = ++_version;
+
+		_bottom?.Abort();
+
+		_bottom = null;
+
+		_chat = _vm.ChatId;
+
+		_restoring = true;
+
+		Jump.Visibility = Visibility.Collapsed;
+
+		var messages = _vm.Messages;
+
+		Feed.ItemsSource = messages;
+		Motion.Enter(Feed, 0, 6);
+
+		_follow = !_positions.TryGetValue(
+			_chat,
+			out var saved);
+
+		Dispatcher.InvokeAsync(
+			() =>
+			{
+				if (version != _version || _scroll == null)
+				{
+					return;
+				}
+
+				if (_follow)
+				{
+					_restoring = false;
+
+					QueueBottom();
+
+					return;
+				}
+
+				var target = messages.FirstOrDefault(
+					message => message.Id == saved.Id);
+
+				if (target != null)
+				{
+					Feed.ScrollIntoView(target);
+				}
+				else
+				{
+					_scroll.ScrollToVerticalOffset(
+						saved.Offset);
+				}
+
+				Dispatcher.InvokeAsync(
+					() =>
+					{
+						if (version != _version || _scroll == null)
+						{
+							return;
+						}
+
+						if (target != null)
+						{
+							var row = Feed.ItemContainerGenerator
+								.ContainerFromItem(target)
+								as ListBoxItem;
+
+							var offset = row == null
+								? saved.Offset
+								: _scroll.VerticalOffset
+								  + row.TranslatePoint(
+									  new Point(),
+									  _scroll).Y
+								  - saved.Y;
+
+							_scroll.ScrollToVerticalOffset(
+								Math.Max(0, offset));
+						}
+
+						Dispatcher.InvokeAsync(
+							() =>
+							{
+								if (version == _version)
+								{
+									_restoring = false;
+
+									UpdateFollow();
+								}
+							},
+							DispatcherPriority.Background);
+					},
+					DispatcherPriority.Loaded);
+			},
+			DispatcherPriority.Loaded);
+	}
+	#endregion
+
+	#region Auto scroll
+	/// <summary>
+	/// Обрабатывает прокрутку и изменение высоты ленты.
+	/// </summary>
+	private void OnScroll(
+		object sender,
+		ScrollChangedEventArgs e)
+	{
+		if (_restoring
+			|| !ReferenceEquals(e.OriginalSource, _scroll))
+		{
+			return;
+		}
+
+		if (_follow
+			&& (e.ExtentHeightChange != 0
+				|| e.ViewportHeightChange != 0))
+		{
+			QueueBottom();
+
+			return;
+		}
+
+		UpdateFollow();
+	}
+
+	/// <summary>
+	/// Определяет необходимость автоматической прокрутки.
+	/// </summary>
+	private void UpdateFollow()
+	{
+		if (_scroll == null)
+		{
+			return;
+		}
+
+		_follow =
+			_scroll.ScrollableHeight
+			- _scroll.VerticalOffset <= 32;
+
+		Jump.Visibility = _follow
+			? Visibility.Collapsed
+			: Visibility.Visible;
+	}
+
+	/// <summary>
+	/// Планирует переход к последнему сообщению.
+	/// </summary>
+	private void QueueBottom()
+	{
+		if (_bottom != null)
+		{
+			return;
+		}
+
+		_bottom = Dispatcher.InvokeAsync(
+			() =>
+			{
+				_bottom = null;
+
+				if (_follow && !_restoring)
+				{
+					_scroll?.ScrollToEnd();
+				}
+			},
+			DispatcherPriority.Loaded);
+	}
+
+	/// <summary>
+	/// Выполняет переход к последнему сообщению.
+	/// </summary>
+	private void OnJump(
+		object sender,
+		RoutedEventArgs e)
+	{
+		_follow = true;
+
+		_positions.Remove(_chat);
+
+		Jump.Visibility = Visibility.Collapsed;
+
+		QueueBottom();
+	}
+	#endregion
 }

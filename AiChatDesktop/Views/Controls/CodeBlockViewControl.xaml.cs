@@ -1,44 +1,46 @@
-﻿using System;
+﻿using AiChatDesktop.Themes;
+using ICSharpCode.AvalonEdit;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using AiChatDesktop.Infrastructure;
-using ICSharpCode.AvalonEdit;
+using System.Windows.Threading;
 
 namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
-/// Блок кода с подсветкой синтаксиса AvalonEdit и автоматической высотой.
+/// Блок кода с отложенным созданием редактора AvalonEdit.
 /// </summary>
 public partial class CodeBlockViewControl : UserControl
 {
-	/// <summary>
-	/// Свойство с текстом кода.
-	/// </summary>
+	#region Data
+	private TextEditor? _editor;
+	private DispatcherOperation? _pending;
+
+	private string? _code;
+	private string? _language;
+
 	public static readonly DependencyProperty CodeProperty =
 		DependencyProperty.Register(
 			nameof(Code),
 			typeof(string),
 			typeof(CodeBlockViewControl),
-			new PropertyMetadata(string.Empty, OnCodeOrLanguageChanged));
+			new PropertyMetadata(
+				string.Empty,
+				Changed));
 
-	/// <summary>
-	/// Свойство с идентификатором языка (csharp, python, json и т.д.).
-	/// </summary>
-	public static readonly DependencyProperty LanguageProperty =
+	public static readonly DependencyProperty CodeLanguageProperty =
 		DependencyProperty.Register(
-			nameof(Language),
+			nameof(CodeLanguage),
 			typeof(string),
 			typeof(CodeBlockViewControl),
-			new PropertyMetadata(string.Empty, OnCodeOrLanguageChanged));
+			new PropertyMetadata(
+				string.Empty,
+				Changed));
+	#endregion
 
-	private const double MaxEditorHeight = 420.0;
-	private const double MinEditorHeight = 36.0;
-
-	private readonly TextEditor _editor;
-
+	#region Properties
 	/// <summary>
-	/// Текст кода.
+	/// Исходный код.
 	/// </summary>
 	public string Code
 	{
@@ -47,70 +49,150 @@ public partial class CodeBlockViewControl : UserControl
 	}
 
 	/// <summary>
-	/// Идентификатор языка.
+	/// Язык программирования.
 	/// </summary>
-	public string Language
+	public string CodeLanguage
 	{
-		get => (string)GetValue(LanguageProperty);
-		set => SetValue(LanguageProperty, value);
+		get => (string)GetValue(CodeLanguageProperty);
+		set => SetValue(CodeLanguageProperty, value);
 	}
+	#endregion
 
+	#region .ctor
 	/// <summary>
-	/// Инициализирует контрол и создаёт редактор AvalonEdit.
+	/// Инициализирует элемент отображения кода.
 	/// </summary>
 	public CodeBlockViewControl()
 	{
 		InitializeComponent();
-		_editor = CreateEditor();
-		EditorContainer.Child = _editor;
-		Loaded += (_, _) => UpdateContentAndHeight();
-	}
 
-	private static TextEditor CreateEditor()
-	{
-		return new TextEditor
+		Loaded += (_, _) => Schedule();
+
+		Unloaded += (_, _) =>
 		{
-			IsReadOnly = true,
-			ShowLineNumbers = false,
-			WordWrap = false,
-			FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"),
-			FontSize = 14,
-			Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1C, 0x20)),
-			Foreground = new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD4)),
-			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-			Padding = new Thickness(0),
-			BorderThickness = new Thickness(0)
+			_pending?.Abort();
+
+			_pending = null;
+
+			EditorContainer.Child = null;
+
+			_editor = null;
+
+			_code = null;
+
+			_language = null;
 		};
 	}
+	#endregion
 
-	private static void OnCodeOrLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+	#region Private
+	/// <summary>
+	/// Обрабатывает изменение содержимого блока.
+	/// </summary>
+	private static void Changed(
+		DependencyObject sender,
+		DependencyPropertyChangedEventArgs e)
 	{
-		((CodeBlockViewControl)d).UpdateContentAndHeight();
-	}
+		var view = (CodeBlockViewControl)sender;
 
-	private void UpdateContentAndHeight()
-	{
-		var newCode = Code ?? string.Empty;
-		if (_editor.Text != newCode)
+		if (e.Property == CodeProperty)
 		{
-			_editor.Text = newCode;
+			var code = e.NewValue as string ?? string.Empty;
+
+			var lines = code.AsSpan().Count('\n') + 1;
+
+			view.Height = Math.Clamp(
+				lines * 19.0 + 16,
+				36,
+				420);
+
+			if (view._editor != null)
+			{
+				view._editor.Visibility = Visibility.Hidden;
+			}
 		}
 
-		AvalonEditDarkTheme.Apply(_editor, Language);
-		UpdateHeight();
+		view.Schedule();
 	}
 
-	private void UpdateHeight()
+	/// <summary>
+	/// Планирует обновление редактора.
+	/// </summary>
+	private void Schedule()
 	{
-		var lineHeight = _editor.TextArea.TextView.DefaultLineHeight;
-		if (lineHeight <= 0)
+		if (!IsLoaded || _pending != null)
 		{
-			lineHeight = _editor.FontSize * 1.4;
+			return;
 		}
 
-		var lineCount = Math.Max(1, _editor.Document.LineCount);
-		var desiredHeight = lineCount * lineHeight + 16;
-		_editor.Height = Math.Min(MaxEditorHeight, Math.Max(MinEditorHeight, desiredHeight));
+		_pending = Dispatcher.InvokeAsync(
+			Refresh,
+			DispatcherPriority.Background);
 	}
+
+	/// <summary>
+	/// Создаёт или обновляет редактор кода.
+	/// </summary>
+	private void Refresh()
+	{
+		_pending = null;
+
+		if (!IsLoaded)
+		{
+			return;
+		}
+
+		if (_editor == null)
+		{
+			_editor = new TextEditor
+			{
+				IsReadOnly = true,
+
+				FontFamily = (FontFamily)FindResource(
+					"CodeFontFamily"),
+
+				FontSize = 14,
+
+				Background = Brushes.Transparent,
+
+				Foreground = new SolidColorBrush(
+					Color.FromRgb(212, 212, 212)),
+
+				HorizontalScrollBarVisibility =
+					ScrollBarVisibility.Auto,
+
+				VerticalScrollBarVisibility =
+					ScrollBarVisibility.Auto,
+
+				Padding = new Thickness(0),
+
+				BorderThickness = new Thickness(0)
+			};
+
+			EditorContainer.Child = _editor;
+		}
+
+		var code = Code ?? string.Empty;
+
+		if (_code != code)
+		{
+			_editor.Text = code;
+
+			_editor.ScrollToHome();
+
+			_code = code;
+		}
+
+		if (_language != CodeLanguage)
+		{
+			AvalonEditDarkTheme.Apply(
+				_editor,
+				CodeLanguage);
+
+			_language = CodeLanguage;
+		}
+
+		_editor.Visibility = Visibility.Visible;
+	}
+	#endregion
 }

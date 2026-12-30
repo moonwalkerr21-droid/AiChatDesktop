@@ -1,70 +1,56 @@
-﻿using System;
+﻿using AiChatDesktop.Themes;
+using Markdig;
+using Markdig.Wpf;
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using Markdig;
-using Markdig.Wpf;
+using System.Windows.Threading;
 
 namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
-/// Контрол для отображения markdown-текста с возможностью выделения и копирования.
-/// Рендерит документ через Markdig.Wpf и постобрабатывает цвета под тёмную тему.
+/// Элемент отображения Markdown с ограничением частоты обновлений.
 /// </summary>
 public partial class MarkdownViewControl : UserControl
 {
-	/// <summary>
-	/// Свойство с исходным markdown-текстом.
-	/// </summary>
+	#region Data
+	private static readonly MarkdownPipeline Pipeline =
+		new MarkdownPipelineBuilder()
+			.UseSupportedExtensions()
+			.UsePipeTables()
+			.UseGridTables()
+			.UseAutoLinks()
+			.UseTaskLists()
+			.UseEmphasisExtras()
+			.Build();
+
+	private static readonly FontFamily AppFont =
+		new("Segoe UI Variable Text, Segoe UI, Inter, Roboto, Arial");
+
 	public static readonly DependencyProperty MarkdownProperty =
-		DependencyProperty.Register(
-			nameof(Markdown),
-			typeof(string),
-			typeof(MarkdownViewControl),
-			new PropertyMetadata(string.Empty, OnMarkdownChanged));
+		Register(nameof(Markdown), string.Empty);
 
-	/// <summary>
-	/// Признак того, что это сообщение пользователя.
-	/// </summary>
 	public static readonly DependencyProperty IsUserProperty =
-		DependencyProperty.Register(
-			nameof(IsUser),
-			typeof(bool),
-			typeof(MarkdownViewControl),
-			new PropertyMetadata(false, OnMarkdownChanged));
+		Register(nameof(IsUser), false);
 
-	private const double FontSizeForMeasure = 16.0;
-	private const double MaxContentWidth = 868.0;
-	private const double ExtraWidthForGlyphs = 32.0;
+	public static readonly DependencyProperty StreamingProperty =
+		Register(nameof(Streaming), false);
 
-	private static readonly Brush TextBrush = new SolidColorBrush(Color.FromRgb(0xE2, 0xE4, 0xE9));
-	private static readonly Brush CodeTextBrush = new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD4));
-	private static readonly Brush CodeBackgroundBrush = new SolidColorBrush(Color.FromRgb(0x1A, 0x1C, 0x20));
-	private static readonly Brush LinkBrush = new SolidColorBrush(Color.FromRgb(0x00, 0xF0, 0xFF));
-	private static readonly Brush QuoteBorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x00));
-	private static readonly Brush QuoteTextBrush = new SolidColorBrush(Color.FromRgb(0x8A, 0x8F, 0x98));
-	private static readonly Brush BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3F, 0x47));
-	private static readonly Brush TableHeaderBrush = new SolidColorBrush(Color.FromRgb(0x25, 0x28, 0x30));
-	private static readonly Brush TableRowEvenBrush = new SolidColorBrush(Color.FromRgb(0x1B, 0x1E, 0x24));
-	private static readonly Brush TableRowOddBrush = new SolidColorBrush(Color.FromRgb(0x16, 0x18, 0x1D));
+	private readonly DispatcherTimer _timer;
 
-	private static readonly FontFamily AppFontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Inter, Roboto, Arial");
-	private static readonly FontFamily CodeFontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
+	private DispatcherOperation? _pending;
 
-	private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-		.UseSupportedExtensions()
-		.UsePipeTables()
-		.UseGridTables()
-		.UseAutoLinks()
-		.UseTaskLists()
-		.UseEmphasisExtras()
-		.Build();
+	private string? _shown;
 
+	private bool _right;
+	private bool _plain;
+	#endregion
+
+	#region Properties
 	/// <summary>
-	/// Исходный markdown-текст.
+	/// Исходный Markdown-текст.
 	/// </summary>
 	public string Markdown
 	{
@@ -82,291 +68,230 @@ public partial class MarkdownViewControl : UserControl
 	}
 
 	/// <summary>
-	/// Инициализирует контрол.
+	/// Признак потокового обновления текста.
+	/// </summary>
+	public bool Streaming
+	{
+		get => (bool)GetValue(StreamingProperty);
+		set => SetValue(StreamingProperty, value);
+	}
+	#endregion
+
+	#region .ctor
+	/// <summary>
+	/// Инициализирует элемент отображения Markdown.
 	/// </summary>
 	public MarkdownViewControl()
 	{
 		InitializeComponent();
-		Loaded += (_, _) => UpdateSize();
-	}
 
-	private static void OnMarkdownChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+		RichBox.IsUndoEnabled = false;
+
+		_timer = new DispatcherTimer(
+			DispatcherPriority.Background,
+			Dispatcher);
+
+		_timer.Tick += (_, _) => RenderText();
+
+		Loaded += (_, _) => RenderText();
+
+		Unloaded += (_, _) =>
+		{
+			_timer.Stop();
+
+			_pending?.Abort();
+
+			_pending = null;
+		};
+	}
+	#endregion
+
+	#region Private
+	/// <summary>
+	/// Регистрирует зависимое свойство контрола.
+	/// </summary>
+	private static DependencyProperty Register(
+		string name,
+		object value)
 	{
-		((MarkdownViewControl)d).RenderDocument();
+		return DependencyProperty.Register(
+			name,
+			value.GetType(),
+			typeof(MarkdownViewControl),
+			new PropertyMetadata(
+				value,
+				(dependencyObject, _) =>
+					((MarkdownViewControl)dependencyObject)
+					.Schedule()));
 	}
 
 	/// <summary>
-	/// Рендерит markdown в FlowDocument и применяет тёмную тему.
+	/// Планирует обновление документа.
 	/// </summary>
-	private void RenderDocument()
+	private void Schedule()
 	{
+		if (!IsLoaded)
+		{
+			return;
+		}
+
+		if (!Streaming || string.IsNullOrEmpty(_shown))
+		{
+			_pending ??= Dispatcher.InvokeAsync(
+				() =>
+				{
+					_pending = null;
+
+					RenderText();
+				},
+				DispatcherPriority.DataBind);
+
+			return;
+		}
+
+		if (!_timer.IsEnabled)
+		{
+			_timer.Interval = TimeSpan.FromMilliseconds(
+				Markdown?.Length > 4000
+					? 300
+					: 150);
+
+			_timer.Start();
+		}
+	}
+
+	/// <summary>
+	/// Обновляет содержимое документа.
+	/// </summary>
+	private void RenderText()
+	{
+		_timer.Stop();
+
+		if (!IsLoaded)
+		{
+			return;
+		}
+
 		var source = Markdown ?? string.Empty;
 
+		var plain = Streaming && source.Length > 12000;
+
+		if (_shown == source
+			&& _right == IsUser
+			&& plain == _plain)
+		{
+			return;
+		}
+
+		if (plain
+			&& _plain
+			&& _shown != null
+			&& source.StartsWith(
+				_shown,
+				StringComparison.Ordinal))
+		{
+			RichBox.AppendText(source[_shown.Length..]);
+
+			_shown = source;
+
+			return;
+		}
+
 		FlowDocument document;
+
 		try
 		{
-			document = Markdig.Wpf.Markdown.ToFlowDocument(source, Pipeline) ?? new FlowDocument();
+			document = plain
+				? new FlowDocument(
+					new Paragraph(
+						new Run(source)))
+				: Markdig.Wpf.Markdown.ToFlowDocument(
+					source,
+					Pipeline) ?? new FlowDocument();
 		}
-		catch
+		catch (Exception)
 		{
-			document = new FlowDocument(new Paragraph(new Run(source)));
+			document = new FlowDocument(
+				new Paragraph(
+					new Run(source)));
 		}
 
-		document.FontFamily = AppFontFamily;
-		document.FontSize = 16;
-		document.Foreground = TextBrush;
-		document.PagePadding = new Thickness(0);
-		document.PageWidth = double.NaN;
-		document.ColumnWidth = double.NaN;
-		document.TextAlignment = IsUser ? TextAlignment.Right : TextAlignment.Left;
+		document.FontFamily = AppFont;
 
-		ApplyDarkTheme(document);
+		document.FontSize = 16;
+
+		document.Foreground = RichBox.Foreground;
+
+		document.PagePadding = new Thickness(0);
+
+		document.PageWidth = double.NaN;
+
+		document.ColumnWidth = double.NaN;
+
+		document.TextAlignment = IsUser
+			? TextAlignment.Right
+			: TextAlignment.Left;
+
+		MarkdownTheme.Apply(document.Blocks);
 
 		RichBox.Document = document;
-		UpdateSize();
+
+		_right = IsUser;
+
+		_shown = source;
+
+		_plain = plain;
+
+		UpdateWidth(source);
 	}
 
 	/// <summary>
-	/// Обходит документ и проставляет цвета и отступы под тёмную тему.
+	/// Определяет необходимую ширину сообщения пользователя.
 	/// </summary>
-	private static void ApplyDarkTheme(FlowDocument document)
+	private void UpdateWidth(string source)
 	{
-		document.Foreground = TextBrush;
+		RichBox.ClearValue(WidthProperty);
 
-		foreach (var block in document.Blocks.ToList())
+		RichBox.MaxWidth = IsUser
+			? 868
+			: double.PositiveInfinity;
+
+		if (!IsUser || source.Length > 1500)
 		{
-			ApplyBlock(block);
-		}
-	}
-
-	private static void ApplyBlock(Block block)
-	{
-		switch (block)
-		{
-			case Paragraph p:
-				ApplyParagraph(p);
-				ApplyInlines(p.Inlines, insideLink: false);
-				break;
-
-			case List list:
-				foreach (var item in list.ListItems)
-				{
-					foreach (var b in item.Blocks.ToList())
-					{
-						ApplyBlock(b);
-					}
-				}
-				break;
-
-			case Table table:
-				ApplyTable(table);
-				break;
-
-			case BlockUIContainer container:
-				if (container.Child is TextBlock tb)
-				{
-					tb.Foreground = TextBrush;
-				}
-				break;
-		}
-	}
-
-	private static void ApplyParagraph(Paragraph p)
-	{
-		bool isCodeBlock = p.Background != null || IsCodeFont(p.FontFamily);
-
-		var bottomMargin = p.Margin.Bottom;
-		p.Margin = new Thickness(0, 0, 0, bottomMargin);
-
-		if (isCodeBlock && p.FontSize < 17)
-		{
-			p.Background = CodeBackgroundBrush;
-			p.Foreground = CodeTextBrush;
-			if (!IsCodeFont(p.FontFamily))
-			{
-				p.FontFamily = CodeFontFamily;
-			}
-			p.Padding = new Thickness(12);
-			p.LineHeight = 22;
-		}
-		else
-		{
-			p.Foreground = TextBrush;
-			p.LineHeight = 24;
-		}
-
-		if (p.BorderThickness.Left > 0 && p.BorderThickness.Right == 0)
-		{
-			p.BorderBrush = QuoteBorderBrush;
-			p.Foreground = QuoteTextBrush;
-		}
-	}
-
-	private static void ApplyInlines(InlineCollection inlines, bool insideLink)
-	{
-		foreach (var inline in inlines)
-		{
-			switch (inline)
-			{
-				case Run run:
-					if (insideLink)
-					{
-						break;
-					}
-
-					bool isCode = run.Background != null || IsCodeFont(run.FontFamily);
-					if (isCode)
-					{
-						run.Background = CodeBackgroundBrush;
-						run.Foreground = CodeTextBrush;
-						if (!IsCodeFont(run.FontFamily))
-						{
-							run.FontFamily = CodeFontFamily;
-						}
-					}
-					else
-					{
-						run.Foreground = TextBrush;
-					}
-					break;
-
-				case Hyperlink link:
-					link.Foreground = LinkBrush;
-					ApplyInlines(link.Inlines, insideLink: true);
-					break;
-
-				case Span span:
-					ApplyInlines(span.Inlines, insideLink);
-					break;
-			}
-		}
-	}
-
-	/// <summary>
-	/// Оформляет таблицу.
-	/// </summary>
-	private static void ApplyTable(Table table)
-	{
-		table.BorderBrush = BorderBrush;
-		table.BorderThickness = new Thickness(1);
-		table.CellSpacing = 0;
-		table.Margin = new Thickness(0, 8, 0, 8);
-
-		int rowGroupIndex = 0;
-		foreach (var rowGroup in table.RowGroups)
-		{
-			bool isHeader = rowGroupIndex == 0;
-			if (isHeader)
-			{
-				rowGroup.Background = TableHeaderBrush;
-				rowGroup.FontWeight = FontWeights.Bold;
-			}
-
-			int rowIndex = 0;
-			foreach (var row in rowGroup.Rows)
-			{
-				if (!isHeader)
-				{
-					row.Background = rowIndex % 2 == 0 ? TableRowEvenBrush : TableRowOddBrush;
-				}
-
-				foreach (var cell in row.Cells)
-				{
-					cell.BorderBrush = BorderBrush;
-					cell.BorderThickness = new Thickness(1);
-					cell.Padding = new Thickness(10, 6, 10, 6);
-
-					foreach (var b in cell.Blocks.ToList())
-					{
-						if (b is Paragraph cp)
-						{
-							cp.Margin = new Thickness(0);
-							cp.LineHeight = 22;
-							cp.Foreground = isHeader ? Brushes.White : TextBrush;
-							ApplyInlines(cp.Inlines, insideLink: false);
-						}
-						else
-						{
-							ApplyBlock(b);
-						}
-					}
-				}
-
-				rowIndex++;
-			}
-
-			rowGroupIndex++;
-		}
-	}
-
-	private static bool IsCodeFont(FontFamily? family)
-	{
-		if (family == null)
-		{
-			return false;
-		}
-
-		var name = family.Source ?? string.Empty;
-		return name.IndexOf("Consolas", StringComparison.OrdinalIgnoreCase) >= 0
-			|| name.IndexOf("Cascadia", StringComparison.OrdinalIgnoreCase) >= 0
-			|| name.IndexOf("Courier", StringComparison.OrdinalIgnoreCase) >= 0
-			|| name.IndexOf("Mono", StringComparison.OrdinalIgnoreCase) >= 0;
-	}
-
-	/// <summary>
-	/// Подгоняет ширину RichTextBox под содержимое для сообщений пользователя.
-	/// </summary>
-	private void UpdateSize()
-	{
-		if (!IsUser)
-		{
-			RichBox.ClearValue(WidthProperty);
 			return;
 		}
 
-		var plain = StripMarkdown(Markdown ?? string.Empty).TrimEnd();
-		if (string.IsNullOrEmpty(plain))
-		{
-			RichBox.Width = 0;
-			return;
-		}
-
-		var typeface = new Typeface(
-			AppFontFamily,
-			FontStyles.Normal,
-			FontWeights.Normal,
-			FontStretches.Normal);
-
-		double pixelsPerDip = 1.0;
-		var source = PresentationSource.FromVisual(this);
-		if (source?.CompositionTarget != null)
-		{
-			pixelsPerDip = source.CompositionTarget.TransformToDevice.M11;
-		}
-
-		var formatted = new FormattedText(
-			plain,
-			CultureInfo.CurrentCulture,
-			FlowDirection.LeftToRight,
-			typeface,
-			FontSizeForMeasure,
-			Brushes.White,
-			pixelsPerDip)
-		{
-			MaxTextWidth = MaxContentWidth
-		};
-
-		var measured = Math.Ceiling(formatted.WidthIncludingTrailingWhitespace) + ExtraWidthForGlyphs;
-		RichBox.Width = Math.Min(MaxContentWidth, measured);
-	}
-
-	private static string StripMarkdown(string input)
-	{
-		return input
+		var sample = source
 			.Replace("**", string.Empty)
 			.Replace("__", string.Empty)
 			.Replace("`", string.Empty)
-			.Replace("*", string.Empty)
-			.Replace("#", string.Empty);
+			.TrimEnd();
+
+		if (sample.Length == 0)
+		{
+			return;
+		}
+
+		var text = new FormattedText(
+			sample,
+			CultureInfo.CurrentCulture,
+			FlowDirection.LeftToRight,
+			new Typeface(
+				AppFont,
+				FontStyles.Normal,
+				FontWeights.Normal,
+				FontStretches.Normal),
+			16,
+			Brushes.White,
+			VisualTreeHelper.GetDpi(this).PixelsPerDip)
+		{
+			MaxTextWidth = 868
+		};
+
+		RichBox.MaxWidth = Math.Min(
+			868,
+			Math.Ceiling(text.WidthIncludingTrailingWhitespace)
+			+ 32);
 	}
+	#endregion
 }

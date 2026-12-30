@@ -1,8 +1,10 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
+using AiChatDesktop.Services;
 using AiChatDesktop.ViewModels;
+using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Folding;
 using Microsoft.Win32;
 using System.IO;
-using System.Security;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,178 +13,565 @@ using System.Windows.Input;
 namespace AiChatDesktop.Views.Controls;
 
 /// <summary>
-/// Логика взаимодействия для PromptInputControl.xaml.
+/// Редактор пользовательского сообщения с поддержкой вложений.
 /// </summary>
 public partial class PromptInputControl : UserControl
 {
-	private const long MaxAttachmentSizeBytes = 5L * 1024 * 1024;
-	private const int FileReadBufferSize = 81920;
+	#region Data
+	private const int FoldThreshold = 12_000;
 
-	private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-	{
-		".cs", ".py", ".js", ".json", ".sql", ".txt", ".xaml", ".xml", ".md", ".html", ".css"
-	};
+	private static readonly string[] Extensions =
+	[
+		".cs",
+		".py",
+		".js",
+		".json",
+		".sql",
+		".txt",
+		".xaml",
+		".xml",
+		".md",
+		".html",
+		".css"
+	];
 
+	private readonly FoldingManager _foldings;
+
+	private bool _reading;
+	private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Chat, string> _drafts = new();
+	private Chat? _activeChat;
+	#endregion
+
+	#region .ctor
+	/// <summary>
+	/// Инициализирует редактор сообщения.
+	/// </summary>
 	public PromptInputControl()
 	{
 		InitializeComponent();
-	}
 
-	private void OnPreviewDragOver(object sender, DragEventArgs e)
-	{
-		if (e.Data.GetDataPresent(DataFormats.FileDrop))
+		DataContextChanged += (_, args) =>
 		{
-			e.Effects = DragDropEffects.Copy;
-			DropOverlay.Visibility = Visibility.Visible;
-		}
-		else
-		{
-			e.Effects = DragDropEffects.None;
-		}
+			if (args.OldValue is PromptInputViewModel old)
+			{
+				old.InputCleared -= OnInputCleared;
+				old.PropertyChanged -= OnPromptChanged;
+			}
 
-		e.Handled = true;
-	}
-
-	private void OnPreviewDragLeave(object sender, DragEventArgs e)
-	{
-		DropOverlay.Visibility = Visibility.Collapsed;
-	}
-
-	private async void OnPreviewDrop(object sender, DragEventArgs e)
-	{
-		DropOverlay.Visibility = Visibility.Collapsed;
-
-		if (DataContext is not PromptInputViewModel viewModel
-			|| e.Data.GetData(DataFormats.FileDrop) is not string[] files)
-		{
-			return;
-		}
-
-		e.Handled = true;
-		await AddAttachmentsAsync(viewModel, files);
-	}
-
-	/// <summary>
-	/// Открывает диалог выбора файлов и асинхронно загружает выбранные файлы.
-	/// </summary>
-	private async void AttachFile_Click(object sender, RoutedEventArgs e)
-	{
-		if (DataContext is not PromptInputViewModel viewModel)
-		{
-			return;
-		}
-
-		var dialog = new OpenFileDialog
-		{
-			Multiselect = true,
-			Filter = "Файлы кода|*.cs;*.py;*.js;*.json;*.sql;*.txt;*.xaml;*.xml;*.md;*.html;*.css|Все файлы (*.*)|*.*",
-			Title = "Выберите файлы для прикрепления"
+			if (args.NewValue is PromptInputViewModel vm)
+			{
+				vm.InputCleared += OnInputCleared;
+				vm.PropertyChanged += OnPromptChanged;
+				SwitchDraft(vm.CurrentChat);
+			}
 		};
 
-		if (dialog.ShowDialog() == true)
-		{
-			await AddAttachmentsAsync(viewModel, dialog.FileNames);
-		}
+		Editor.TextArea.ContextMenu =
+			(ContextMenu)Resources["PromptMenu"];
+
+		Editor.TextArea.Caret.CaretBrush = Editor.Foreground;
+
+		Editor.Options.AllowScrollBelowDocument = false;
+		Editor.Options.EnableHyperlinks = false;
+		Editor.Options.EnableEmailHyperlinks = false;
+		Editor.Options.CutCopyWholeLine = false;
+		Editor.Options.EnableTextDragDrop = false;
+
+		_foldings = FoldingManager.Install(Editor.TextArea);
+
+		Editor.TextArea.TextView.Loaded += AlignHint;
+		Editor.TextArea.TextView.SizeChanged += AlignHint;
+
+		Editor.Document.Changed += OnDocumentChanged;
+
+		Editor.TextChanged += OnTextChanged;
+
+		Editor.TextArea.TextView.VisualLinesChanged += (_, _) =>
+			ExpandButton.Visibility =
+				_foldings.AllFoldings.Any(
+					folding => folding.IsFolded)
+					? Visibility.Visible
+					: Visibility.Collapsed;
+	}
+	#endregion
+
+	#region Editor
+	/// <summary>
+	/// Добавляет подсказку перед черновиком, оставляя сообщение в редакторе.
+	/// </summary>
+	public void InsertSuggestion(string prompt)
+	{
+		var prefix = prompt + Environment.NewLine;
+		Editor.Document.Insert(0, prefix);
+		Editor.CaretOffset = prefix.Length;
+		Editor.TextArea.Focus();
+		Editor.TextArea.Caret.BringCaretToView();
 	}
 
-	private static async Task AddAttachmentsAsync(
-		PromptInputViewModel viewModel,
-		IEnumerable<string> filePaths)
+	private void OnInputClick(
+		object sender,
+		MouseButtonEventArgs e)
 	{
-		foreach (var filePath in filePaths)
+		if (ReferenceEquals(e.OriginalSource, sender))
 		{
-			var attachment = await TryCreateAttachmentAsync(filePath, viewModel);
-			if (attachment is not null)
-			{
-				viewModel.AttachFileCommand.Execute(attachment);
-			}
-		}
-	}
+			Editor.TextArea.Focus();
 
-	private static async Task<Attachment?> TryCreateAttachmentAsync(
-		string filePath,
-		PromptInputViewModel viewModel)
-	{
-		var extension = Path.GetExtension(filePath);
-		if (!AllowedExtensions.Contains(extension))
-		{
-			viewModel.ReportAttachmentError(
-				$"Формат файла «{Path.GetFileName(filePath)}» не поддерживается.");
-			return null;
-		}
-
-		try
-		{
-			await using var fileStream = new FileStream(
-				filePath,
-				FileMode.Open,
-				FileAccess.Read,
-				FileShare.Read,
-				FileReadBufferSize,
-				FileOptions.Asynchronous | FileOptions.SequentialScan);
-
-			if (fileStream.Length > MaxAttachmentSizeBytes)
-			{
-				viewModel.ReportAttachmentError(
-					$"Файл «{Path.GetFileName(filePath)}» превышает ограничение 5 МБ.");
-				return null;
-			}
-
-			using var reader = new StreamReader(
-				fileStream,
-				Encoding.UTF8,
-				detectEncodingFromByteOrderMarks: true,
-				bufferSize: 1024,
-				leaveOpen: true);
-
-			var content = await reader.ReadToEndAsync();
-
-			return new Attachment
-			{
-				FileName = Path.GetFileName(filePath),
-				Content = content,
-				SizeBytes = fileStream.Length
-			};
-		}
-		catch (Exception ex) when (
-			ex is IOException
-			or UnauthorizedAccessException
-			or SecurityException
-			or ArgumentException
-			or NotSupportedException)
-		{
-			viewModel.ReportAttachmentError(
-				$"Не удалось прочитать файл «{Path.GetFileName(filePath)}»: {ex.Message}");
-			return null;
-		}
-	}
-
-	private void PromptTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
-	{
-		if (e.Key != Key.Enter)
-		{
-			return;
-		}
-
-		if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-		{
-			return;
-		}
-
-		e.Handled = true;
-		if (DataContext is PromptInputViewModel viewModel)
-		{
-			viewModel.SendCommand.Execute(null);
-		}
-	}
-
-	private void Attachment_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-	{
-		if (sender is FrameworkElement { DataContext: Attachment attachment })
-		{
-			var mainViewModel = Window.GetWindow(this)?.DataContext as MainViewModel;
-			mainViewModel?.OpenAttachmentCommand.Execute(attachment);
 			e.Handled = true;
 		}
 	}
+
+	/// <summary>
+	/// Сворачивает большие вставки текста.
+	/// </summary>
+	private void OnDocumentChanged(
+		object? sender,
+		DocumentChangeEventArgs e)
+	{
+		if (e.InsertionLength < FoldThreshold)
+		{
+			return;
+		}
+
+		var start = e.Offset;
+
+		var end = start + e.InsertionLength;
+
+		foreach (var old in _foldings.AllFoldings
+			.Where(folding =>
+				folding.StartOffset < end
+				&& folding.EndOffset > start)
+			.ToList())
+		{
+			_foldings.RemoveFolding(old);
+		}
+
+		var section = _foldings.CreateFolding(
+			start,
+			end);
+
+		section.Title = " Вставка · двойной щелчок ";
+
+		section.IsFolded = true;
+	}
+
+	private void OnTextChanged(
+		object? sender,
+		EventArgs e)
+	{
+		var length = Editor.Document.TextLength;
+
+		var wrap = length < FoldThreshold;
+
+		if (Editor.WordWrap != wrap)
+		{
+			Editor.WordWrap = wrap;
+
+			Editor.HorizontalScrollBarVisibility = wrap
+				? ScrollBarVisibility.Disabled
+				: ScrollBarVisibility.Auto;
+		}
+
+		Hint.Visibility = length == 0
+			? Visibility.Visible
+			: Visibility.Collapsed;
+	}
+
+	private void OnExpand(
+		object sender,
+		RoutedEventArgs e)
+	{
+		var first = _foldings.AllFoldings
+			.FirstOrDefault(folding => folding.IsFolded);
+
+		if (first != null)
+		{
+			var offset = first.StartOffset;
+
+			_foldings.Clear();
+
+			Editor.Select(offset, 0);
+
+			Editor.TextArea.Caret.BringCaretToView();
+		}
+
+		ExpandButton.Visibility = Visibility.Collapsed;
+
+		Editor.TextArea.Focus();
+	}
+
+	private void OnEditorKeyDown(
+		object sender,
+		KeyEventArgs e)
+	{
+		if (e.Key == Key.V
+			&& Keyboard.Modifiers == ModifierKeys.Control)
+		{
+			e.Handled = true;
+
+			if (!e.IsRepeat)
+			{
+				OnPaste(sender, e);
+			}
+
+			return;
+		}
+
+		if (e.Key == Key.Enter
+			&& !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+		{
+			e.Handled = true;
+
+			if (!e.IsRepeat)
+			{
+				OnSend(sender, e);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Сбрасывает черновик после успешного сохранения.
+	/// </summary>
+	private void OnInputCleared(object? sender, EventArgs e)
+	{
+		_foldings.Clear();
+		Editor.Text = string.Empty;
+		Editor.TextArea.Focus();
+	}
+
+	private void OnPromptChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+	{
+		if (e.PropertyName == nameof(PromptInputViewModel.CurrentChat)
+			&& sender is PromptInputViewModel vm)
+		{
+			SwitchDraft(vm.CurrentChat);
+		}
+	}
+
+	/// <summary>
+	/// Переключает черновик редактора при смене чата.
+	/// </summary>
+	private void SwitchDraft(Chat? chat)
+	{
+		if (_activeChat == chat)
+		{
+			return;
+		}
+
+		if (_activeChat != null)
+		{
+			_drafts.AddOrUpdate(_activeChat, Editor.Text);
+		}
+
+		_activeChat = chat;
+		_foldings.Clear();
+		Editor.Text = chat != null && _drafts.TryGetValue(chat, out var text)
+			? text
+			: string.Empty;
+		Editor.CaretOffset = Editor.Document.TextLength;
+	}
+
+	private void OnSend(
+		object sender,
+		RoutedEventArgs e)
+	{
+		if (_reading
+			|| DataContext is not PromptInputViewModel vm
+			|| vm.IsGenerating)
+		{
+			return;
+		}
+
+		vm.PromptText = Editor.Text;
+
+		vm.SendCommand.Execute(null);
+
+	}
+
+	/// <summary>
+	/// Выравнивает подсказку относительно начала вводимого текста.
+	/// </summary>
+	private void AlignHint(object sender, RoutedEventArgs e)
+	{
+		var view = Editor.TextArea.TextView;
+
+		if (view.IsLoaded)
+		{
+			var origin = view.TranslatePoint(new Point(), InputSurface);
+
+			Hint.Margin = new Thickness(
+				Math.Max(0, origin.X) + 2,
+				0,
+				0,
+				0);
+		}
+	}
+	#endregion
+
+	#region Clipboard
+	/// <summary>
+	/// Обрабатывает вставку текста, файлов и изображений.
+	/// </summary>
+	private async void OnPaste(
+		object sender,
+		RoutedEventArgs e)
+	{
+		try
+		{
+			Editor.TextArea.Focus();
+
+			if (Clipboard.ContainsFileDropList())
+			{
+				var files = Clipboard.GetFileDropList()
+					.Cast<string>()
+					.ToArray();
+
+				await AddAsync(files);
+			}
+			else if (Clipboard.ContainsImage())
+			{
+				await AddAsync([null]);
+			}
+			else
+			{
+				Editor.Paste();
+			}
+		}
+		catch (Exception ex)
+		{
+			Report(ex);
+		}
+	}
+	#endregion
+
+	#region Attachments
+	/// <summary>
+	/// Открывает диалог выбора файлов.
+	/// </summary>
+	private async void OnAttach(
+		object sender,
+		RoutedEventArgs e)
+	{
+		var text = string.Join(
+			";",
+			Extensions.Select(extension => "*" + extension));
+
+		const string photos = "*.png;*.jpg;*.jpeg";
+
+		var dialog = new OpenFileDialog
+		{
+			Title = "Добавить файлы",
+
+			Filter =
+				$"Поддерживаемые файлы|{text};{photos}|" +
+				$"Изображения|{photos}|" +
+				$"Текст и код|{text}",
+
+			Multiselect = true
+		};
+
+		if (dialog.ShowDialog(Window.GetWindow(this)) == true)
+		{
+			await AddAsync(dialog.FileNames);
+		}
+	}
+
+	private void OnDragOver(
+		object sender,
+		DragEventArgs e)
+	{
+		var allowed = !_reading
+					  && e.Data.GetDataPresent(
+						  DataFormats.FileDrop);
+
+		DropOverlay.Visibility = allowed
+			? Visibility.Visible
+			: Visibility.Collapsed;
+
+		e.Effects = allowed
+			? DragDropEffects.Copy
+			: DragDropEffects.None;
+
+		e.Handled = true;
+	}
+
+	private void OnDragLeave(
+		object sender,
+		DragEventArgs e)
+	{
+		DropOverlay.Visibility = Visibility.Collapsed;
+	}
+
+	private async void OnDropFiles(
+		object sender,
+		DragEventArgs e)
+	{
+		DropOverlay.Visibility = Visibility.Collapsed;
+
+		e.Handled = true;
+
+		try
+		{
+			if (e.Data.GetData(DataFormats.FileDrop)
+				is string[] files)
+			{
+				await AddAsync(files);
+			}
+		}
+		catch (Exception ex)
+		{
+			Report(ex);
+		}
+	}
+
+	/// <summary>
+	/// Добавляет подготовленные вложения в текущий чат.
+	/// </summary>
+	private async Task AddAsync(string?[] files)
+	{
+		if (_reading
+			|| DataContext is not PromptInputViewModel vm
+			|| Window.GetWindow(this)?.DataContext is not MainViewModel main
+			|| main.Sidebar.SelectedChat is not { } chat)
+		{
+			return;
+		}
+
+		bool Current()
+		{
+			return main.Sidebar.SelectedChat == chat
+				   && DataContext == vm
+				   && IsLoaded;
+		}
+
+		_reading = true;
+
+		SendButton.IsEnabled = false;
+
+		AttachButton.IsEnabled = false;
+
+		AttachLabel.Text = "Подготовка…";
+
+		string? error = null;
+
+		try
+		{
+			foreach (var path in files)
+			{
+				if (!Current())
+				{
+					return;
+				}
+
+				if (vm.Attachments.Count >= 10)
+				{
+					error = "Можно прикрепить не более 10 файлов.";
+
+					break;
+				}
+
+				try
+				{
+					Attachment file;
+
+					if (path == null
+						|| ImageAttachmentService.Supports(path))
+					{
+						vm.CheckVision(chat);
+
+						var task = path == null
+							? ImageAttachmentService.FromClipboardAsync()
+							: ImageAttachmentService.FromFileAsync(path);
+
+						file = await (task
+							?? throw new InvalidDataException(
+								"В буфере нет изображения."));
+					}
+					else
+					{
+						file = await Task.Run(
+							() => ReadText(path));
+					}
+
+					if (!Current())
+					{
+						return;
+					}
+
+					if (!vm.TryAddAttachment(file))
+					{
+						error ??= vm.ValidationError;
+					}
+				}
+				catch (Exception ex)
+				{
+					error ??= path == null
+						? ex.Message
+						: $"«{Path.GetFileName(path)}» — {ex.Message}";
+				}
+			}
+
+			if (Current())
+			{
+				vm.ValidationError = error;
+
+				Editor.TextArea.Focus();
+			}
+		}
+		finally
+		{
+			_reading = false;
+
+			AttachLabel.Text = "Добавить файл";
+
+			SendButton.IsEnabled = true;
+
+			AttachButton.IsEnabled = true;
+		}
+	}
+
+	/// <summary>
+	/// Читает текстовый файл.
+	/// </summary>
+	private static Attachment ReadText(string path)
+	{
+		if (!Extensions.Contains(
+				Path.GetExtension(path),
+				StringComparer.OrdinalIgnoreCase))
+		{
+			throw new InvalidDataException(
+				"Формат файла не поддерживается.");
+		}
+
+		using var stream = File.OpenRead(path);
+
+		if (stream.Length > 5L * 1024 * 1024)
+		{
+			throw new InvalidDataException(
+				"Размер файла превышает 5 МБ.");
+		}
+
+		using var reader = new StreamReader(
+			stream,
+			Encoding.UTF8,
+			true);
+
+		return new Attachment
+		{
+			FileName = Path.GetFileName(path),
+			Content = reader.ReadToEnd(),
+			SizeBytes = stream.Length
+		};
+	}
+
+	/// <summary>
+	/// Отображает ошибку обработки вложения.
+	/// </summary>
+	private void Report(Exception ex)
+	{
+		if (DataContext is PromptInputViewModel vm)
+		{
+			vm.ValidationError = ex.Message;
+		}
+	}
+	#endregion
 }

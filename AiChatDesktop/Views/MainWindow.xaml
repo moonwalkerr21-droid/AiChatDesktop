@@ -3,6 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:views="clr-namespace:AiChatDesktop.Views.Controls"
+        xmlns:motion="clr-namespace:AiChatDesktop.Themes"
+        FontFamily="{StaticResource AppFontFamily}"
+        Foreground="{StaticResource TextPrimaryBrush}"
         Title="НейроФордж"
         Height="800" Width="1360"
         MinHeight="560" MinWidth="900"
@@ -13,7 +16,7 @@
         Icon="pack://application:,,,/Assets/AiChatDesktop.ico">
 
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="40"
+        <shell:WindowChrome CaptionHeight="50"
                             ResizeBorderThickness="6"
                             GlassFrameThickness="0"
                             CornerRadius="0"
@@ -72,67 +75,65 @@
     <Border x:Name="RootBorder" Background="{StaticResource BackgroundBrush}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="40"/>
+                <RowDefinition Height="50"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0"
-                    Background="{StaticResource SidebarBackgroundBrush}"
-                    BorderBrush="{StaticResource BorderBrush}"
-                    BorderThickness="0,0,0,1">
+            <Border Background="{StaticResource SidebarBackgroundBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="264"/>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-
-                        <ToggleButton x:Name="SidebarToggle"
-                                      IsChecked="True"
-                                      Content="☰"
-                                      Width="40" Height="40"
-                                      FontSize="16"
-                                      Foreground="{StaticResource TextPrimaryBrush}"
-                                      Background="Transparent"
-                                      BorderThickness="0"
-                                      Cursor="Hand"
-                                      shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ToggleButton x:Name="SidebarToggle" IsChecked="True" Click="OnSidebarToggle"
+                                      Width="34" Height="32" Margin="14,0,15,0" Cursor="Hand"
+                                      ToolTip="Показать или скрыть историю" AutomationProperties.Name="История чатов"
+                                      motion:Motion.Interactive="True" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="0">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border x:Name="Surface" CornerRadius="8" Background="Transparent">
+                                        <Path HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Stroke="{StaticResource TextPrimaryBrush}" StrokeThickness="1.45"
+                                              Data="M3,1 H15 Q18,1 18,4 V12 Q18,15 15,15 H3 Q0,15 0,12 V4 Q0,1 3,1 Z M6,1 V15"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF"/>
+                                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource HoverBrush}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </ToggleButton.Template>
                         </ToggleButton>
-
-                        <Image Source="pack://application:,,,/Assets/AiChatDesktop.ico"
-                               Width="22" Height="22"
-                               Margin="6,0,8,0"
-                               VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-
-                        <TextBlock Text="НейроФордж"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0"/>
-
-                        <TextBlock Text="AI"
-                                   Foreground="{StaticResource AccentBrush}"
-                                   FontSize="11"
-                                   FontWeight="Bold"
-                                   VerticalAlignment="Center"
-                                   Opacity="0.9"/>
+                        <Path Width="19" Height="24" Data="{StaticResource ForgeMark}" Stretch="Uniform" Fill="{StaticResource EmberBrush}"/>
+                        <TextBlock Text="НейроФордж" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,0"/>
                     </StackPanel>
+
+                    <Grid Grid.Column="1" Margin="22,0" VerticalAlignment="Center"
+                          Visibility="{Binding HasActiveChat, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Sidebar.SelectedChat.Title}" FontSize="14" TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,14,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <TextBlock Text="{Binding PromptInput.ProfileName}" ToolTip="{Binding PromptInput.ProfileName}" TextTrimming="CharacterEllipsis"
+                                       MaxWidth="125" Margin="0,0,12,0" VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                            <Border CornerRadius="12" Background="{StaticResource InputBackgroundBrush}" Padding="11,5">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Stroke="{StaticResource VioletBrush}" StrokeThickness="1.3"
+                                          VerticalAlignment="Center" Data="M1,4 L8,0 15,4 8,8 Z M1,8 L8,12 15,8"/>
+                                    <TextBlock Text="{Binding PromptInput.CurrentModelDisplay}" ToolTip="{Binding PromptInput.CurrentModelDisplay}" FontSize="12"
+                                               Margin="8,0,0,0" MaxWidth="185" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
 
@@ -168,74 +169,95 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="1" ClipToBounds="True" IsEnabled="{Binding Workspace.IsReady}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-
-                <Border x:Name="SidebarWrapper" Grid.Column="0" ClipToBounds="True" Background="{StaticResource SidebarBackgroundBrush}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Width" Value="260"/>
-                            <Setter Property="RenderTransform">
-                                <Setter.Value>
-                                    <TranslateTransform X="0"/>
-                                </Setter.Value>
-                            </Setter>
-
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsChecked, ElementName=SidebarToggle}" Value="False">
-                                    <DataTrigger.EnterActions>
-                                        <BeginStoryboard>
-                                            <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetProperty="Width" To="0" Duration="0:0:0.25">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseIn"/>
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="-260" Duration="0:0:0.25">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseIn"/>
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </DataTrigger.EnterActions>
-
-                                    <DataTrigger.ExitActions>
-                                        <BeginStoryboard>
-                                            <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetProperty="Width" To="260" Duration="0:0:0.3">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseOut"/>
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0:0:0.3">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <CubicEase EasingMode="EaseOut"/>
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </DataTrigger.ExitActions>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-
-                    <views:SidebarControl DataContext="{Binding Sidebar}"/>
-                </Border>
-
-                <Grid Grid.Column="1">
+                <Grid x:Name="Conversation" Margin="264,0,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <views:ChatFeedControl Grid.Row="0" DataContext="{Binding ChatFeed}"/>
+                    <views:ChatFeedControl DataContext="{Binding ChatFeed}"/>
+                    <Grid Margin="18,12" ClipToBounds="True">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ChatFeed.Messages.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Viewbox StretchDirection="DownOnly">
+                            <Grid Width="600" Height="370" motion:Motion.Reveal="True">
+                                <Ellipse Fill="{StaticResource AmbientBrush}" Height="340" Margin="0,-64,0,0" VerticalAlignment="Top"/>
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Viewbox Width="180" Height="180">
+                                        <views:ForgeOrbit/>
+                                    </Viewbox>
+                                    <TextBlock Text="С чего начнём?" FontSize="34" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                                    <StackPanel HorizontalAlignment="Center" Margin="0,24,0,0" Orientation="Horizontal"
+                                                Visibility="{Binding HasActiveChat, Converter={StaticResource BoolToVisibility}}">
+                                        <Button Style="{StaticResource BaseButtonStyle}" Margin="5,0" Padding="15,11"
+                                                Background="{StaticResource SidebarBackgroundBrush}" BorderThickness="1"
+                                                Tag="Объясни, как работает этот код, и предложи улучшения." Click="OnStarter">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="M5,3 L0,8 5,13 M13,3 L18,8 13,13 M11,0 L7,16"
+                                                      Stroke="{StaticResource AccentBrush}" StrokeThickness="1.45"
+                                                      StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                                <TextBlock Margin="10,0,0,0" Text="Разобрать код"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource BaseButtonStyle}" Margin="5,0" Padding="15,11"
+                                                Background="{StaticResource SidebarBackgroundBrush}" BorderThickness="1"
+                                                Tag="Сделай текст яснее и короче, сохранив смысл и тон." Click="OnStarter">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="M1,15 L2,11 12,1 Q13,0 14,1 L16,3 Q17,4 16,5 L6,15 1,16 Z M10,3 L14,7 M10,16 H17"
+                                                      Stroke="{StaticResource VioletBrush}" StrokeThickness="1.45"
+                                                      StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                                <TextBlock Margin="10,0,0,0" Text="Улучшить текст"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource BaseButtonStyle}" Margin="5,0" Padding="15,11"
+                                                Background="{StaticResource SidebarBackgroundBrush}" BorderThickness="1"
+                                                Tag="Предложи несколько разных идей для следующей задачи." Click="OnStarter">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="M9,0 C10,6 11,7 17,8 C11,9 10,10 9,16 C8,10 7,9 1,8 C7,7 8,6 9,0 Z M16,0 V4 M14,2 H18"
+                                                      Stroke="{StaticResource TextPrimaryBrush}" StrokeThickness="1.45"
+                                                      StrokeLineJoin="Round" VerticalAlignment="Center"/>
+                                                <TextBlock Margin="10,0,0,0" Text="Найти идеи"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasActiveChat}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <TextBlock Text="Создайте чат и выберите модель" HorizontalAlignment="Center"
+                                                   FontSize="15" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,9,0,22"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Button Style="{StaticResource AccentButtonStyle}" Content="Создать чат"
+                                                    Command="{Binding Sidebar.CreateNewChatCommand}" Padding="22,11"/>
+                                            <Button Style="{StaticResource BaseButtonStyle}" Content="Настройки"
+                                                    Command="{Binding Sidebar.OpenSettingsCommand}" Margin="12,0,0,0"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Viewbox>
+                    </Grid>
 
                     <TextBlock Grid.Row="1"
                                Text="{Binding ErrorMessage}"
@@ -257,33 +279,18 @@
                         </TextBlock.Style>
                     </TextBlock>
 
-                    <Grid Grid.Row="2">
-                        <views:PromptInputControl DataContext="{Binding PromptInput}"
-                                                  Visibility="{Binding DataContext.HasActiveChat, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
-
-                        <TextBlock Text="Сначала создайте чат"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                   FontSize="16"
-                                   Margin="0,24">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasActiveChat}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Grid>
+                    <views:PromptInputControl x:Name="Composer" Grid.Row="2" DataContext="{Binding PromptInput}"
+                                              MaxWidth="940" motion:Motion.Reveal="True"
+                                              Visibility="{Binding DataContext.HasActiveChat, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
                 </Grid>
 
-                <views:CodePanelControl Grid.Column="2"
-                                        DataContext="{Binding CodePanel}"
-                                        Width="480"
+                <Border x:Name="SidebarWrapper" Width="264" HorizontalAlignment="Left"
+                        BorderThickness="0,0,1,0" BorderBrush="{StaticResource BorderBrush}">
+                    <views:SidebarControl DataContext="{Binding Sidebar}"/>
+                </Border>
+
+                <views:CodePanelControl x:Name="CodeDrawer" Grid.Column="1" Width="480"
+                                        DataContext="{Binding CodePanel}" IsVisibleChanged="OnDrawerVisibilityChanged"
                                         Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}"/>
             </Grid>
         </Grid>

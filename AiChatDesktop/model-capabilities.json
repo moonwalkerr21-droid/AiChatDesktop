@@ -5,5 +5,38 @@
   "openAiResponsesWebSearchPatterns": [
     "gpt-5*"
   ],
-  "openAiChatCompletionsWebSearchPatterns": []
+  "openAiChatCompletionsWebSearchPatterns": [],
+  "proxyOpenAiVisionPatterns": [
+    "openai/gpt-4o",
+    "openai/gpt-4o-mini",
+    "openai/gpt-4.1",
+    "openai/gpt-5.4",
+    "openai/gpt-5.4-mini",
+    "openai/gpt-5.4-pro",
+    "deepseek/deepseek-v4.1-flash-1017"
+  ],
+  "proxyAnthropicVisionPatterns": [
+    "anthropic/claude-sonnet-4-5",
+    "anthropic/claude-sonnet-4-6",
+    "anthropic/claude-opus-4-6",
+    "anthropic/claude-haiku-4-5",
+    "anthropic/claude-sonnet-5-6",
+    "anthropic/claude-opus-5-6"
+  ],
+  "customOpenAiVisionPatterns": [
+    "gpt-4o",
+    "gpt-4o-mini",
+    "gpt-4.1",
+    "gpt-5.4",
+    "gpt-5.4-mini",
+    "gpt-5.4-pro"
+  ],
+  "customAnthropicVisionPatterns": [
+    "claude-sonnet-4-5",
+    "claude-sonnet-4-6",
+    "claude-opus-4-6",
+    "claude-haiku-4-5",
+    "claude-sonnet-5-6",
+    "claude-opus-5-6"
+  ]
 }

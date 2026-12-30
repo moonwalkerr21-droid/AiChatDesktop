@@ -1,5 +1,6 @@
-﻿using AiChatDesktop.Models;
+﻿using AiChatDesktop.Core.Models;
 using AiChatDesktop.ViewModels;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -13,6 +14,15 @@ public partial class SidebarControl : UserControl
     public SidebarControl()
     {
         InitializeComponent();
+    }
+
+    private void OnRenameVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: Chat { IsEditingTitle: true } } editor && (bool)e.NewValue)
+        {
+            editor.Focus();
+            editor.SelectAll();
+        }
     }
 
     private void TitleTextBox_KeyDown(object sender, KeyEventArgs e)

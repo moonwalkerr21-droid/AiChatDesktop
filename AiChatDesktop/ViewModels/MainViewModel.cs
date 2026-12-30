@@ -1,11 +1,12 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Enums;
+﻿using AiChatDesktop.Core.Enums;
+using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using AiChatDesktop.Services;
-using AiChatDesktop.Services.Interfaces;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Windows;
 
 namespace AiChatDesktop.ViewModels;
 
@@ -14,14 +15,15 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class MainViewModel : ObservableObject
 {
+	#region Data
 	private const int MinimumCodeBlockLines = 20;
 
 	private static readonly Regex CodeBlockRegex = new(
 		@"```(\w+)?\s*\n(.*?)```",
 		RegexOptions.Singleline | RegexOptions.Compiled);
 
-	private readonly ChatHistoryService _chatHistoryService;
-	private readonly ChatGenerationService _chatGenerationService;
+	private readonly IChatHistoryService _chatHistoryService;
+	private readonly AssistantStream _stream;
 	private readonly ISettingsService _settingsService;
 	private readonly IFileDialogService _fileDialog;
 
@@ -36,22 +38,70 @@ public partial class MainViewModel : ObservableObject
 
 	[ObservableProperty]
 	private bool _hasActiveChat;
+	#endregion
 
-	public SidebarViewModel Sidebar { get; }
+	#region Properties
+	/// <summary>
+	/// Состояние фоновых операций с историей.
+	/// </summary>
+	public ChatWorkspace Workspace
+	{
+		get;
+	}
 
-	public ChatFeedViewModel ChatFeed { get; }
+	/// <summary>
+	/// ViewModel боковой панели.
+	/// </summary>
+	public SidebarViewModel Sidebar
+	{
+		get;
+	}
 
-	public PromptInputViewModel PromptInput { get; }
+	/// <summary>
+	/// ViewModel ленты сообщений.
+	/// </summary>
+	public ChatFeedViewModel ChatFeed
+	{
+		get;
+	}
 
-	public CodePanelViewModel CodePanel { get; }
+	/// <summary>
+	/// ViewModel поля ввода.
+	/// </summary>
+	public PromptInputViewModel PromptInput
+	{
+		get;
+	}
 
+	/// <summary>
+	/// ViewModel панели кода.
+	/// </summary>
+	public CodePanelViewModel CodePanel
+	{
+		get;
+	}
+	#endregion
+
+	#region Events
+	/// <summary>
+	/// Возникает при запросе открытия настроек.
+	/// </summary>
 	public event EventHandler? SettingsRequested;
 
+	/// <summary>
+	/// Возникает при запросе создания нового чата.
+	/// </summary>
 	public event EventHandler? NewChatDialogRequested;
+	#endregion
 
+	#region .ctor
+	/// <summary>
+	/// Инициализирует корневую ViewModel главного окна.
+	/// </summary>
 	public MainViewModel(
-		ChatServiceFactory chatServiceFactory,
-		IChatStorageService storage,
+		IChatHistoryService chatHistoryService,
+		AssistantStream stream,
+		ChatWorkspace workspace,
 		ISettingsService settingsService,
 		IFileDialogService fileDialog,
 		SidebarViewModel sidebar,
@@ -59,34 +109,36 @@ public partial class MainViewModel : ObservableObject
 		PromptInputViewModel promptInput,
 		CodePanelViewModel codePanel)
 	{
-		ArgumentNullException.ThrowIfNull(chatServiceFactory);
-		ArgumentNullException.ThrowIfNull(storage);
-		ArgumentNullException.ThrowIfNull(settingsService);
-		ArgumentNullException.ThrowIfNull(fileDialog);
-		ArgumentNullException.ThrowIfNull(sidebar);
-		ArgumentNullException.ThrowIfNull(chatFeed);
-		ArgumentNullException.ThrowIfNull(promptInput);
-		ArgumentNullException.ThrowIfNull(codePanel);
+		_chatHistoryService = chatHistoryService
+			?? throw new ArgumentNullException(nameof(chatHistoryService));
 
-		_chatHistoryService = new ChatHistoryService(storage);
-		_chatGenerationService = new ChatGenerationService(
-			chatServiceFactory,
-			settingsService);
+		_stream = stream;
+		Workspace = workspace;
 
-		_settingsService = settingsService;
-		_fileDialog = fileDialog;
+		_settingsService = settingsService
+			?? throw new ArgumentNullException(nameof(settingsService));
 
-		Sidebar = sidebar;
-		ChatFeed = chatFeed;
-		PromptInput = promptInput;
-		CodePanel = codePanel;
+		_fileDialog = fileDialog
+			?? throw new ArgumentNullException(nameof(fileDialog));
+
+		Sidebar = sidebar
+			?? throw new ArgumentNullException(nameof(sidebar));
+
+		ChatFeed = chatFeed
+			?? throw new ArgumentNullException(nameof(chatFeed));
+
+		PromptInput = promptInput
+			?? throw new ArgumentNullException(nameof(promptInput));
+
+		CodePanel = codePanel
+			?? throw new ArgumentNullException(nameof(codePanel));
 
 		WireEvents();
 		SelectFirstChatIfAny();
 	}
+	#endregion
 
 	#region Initialization and navigation
-
 	private void WireEvents()
 	{
 		Sidebar.ChatSelected += OnChatSelected;
@@ -129,7 +181,33 @@ public partial class MainViewModel : ObservableObject
 		CodePanel.Hide();
 		ErrorMessage = null;
 
-		var settings = _settingsService.Load();
+		RefreshProfile();
+	}
+
+	/// <summary>
+	/// Обновляет доступные возможности после изменения профилей.
+	/// </summary>
+	public void RefreshProfile()
+	{
+		if (_currentChat is not { } chat)
+		{
+			return;
+		}
+
+		AppSettings settings;
+
+		try
+		{
+			settings = _settingsService.LoadProfile(chat.ProfileId);
+		}
+		catch (InvalidOperationException ex)
+		{
+			ErrorMessage = ex.Message;
+			PromptInput.SetCurrentModel(null);
+			return;
+		}
+
+		PromptInput.ProfileName = settings.ProfileName;
 
 		PromptInput.SetCurrentModel(
 			chat.ModelId,
@@ -137,15 +215,28 @@ public partial class MainViewModel : ObservableObject
 			settings.ApiSource);
 	}
 
-	public void CreateChatWithModel(ProviderType provider, string modelId)
+	/// <summary>
+	/// Создаёт чат с указанной моделью.
+	/// </summary>
+	public async Task CreateChatWithModelAsync(
+		ProviderType provider,
+		string modelId,
+		Guid profileId)
 	{
 		var chat = new Chat
 		{
+			ProfileId = profileId,
 			Provider = provider,
 			ModelId = modelId
 		};
 
-		if (!_chatHistoryService.TrySaveChat(chat, out var error))
+		var error = await Workspace.WriteAsync(() =>
+		{
+			_chatHistoryService.TrySaveChat(chat, out var failure);
+			return failure;
+		});
+
+		if (error != null)
 		{
 			ErrorMessage = error;
 			return;
@@ -163,11 +254,9 @@ public partial class MainViewModel : ObservableObject
 	{
 		return Sidebar.Chats.Any(item => item.Id == chat.Id);
 	}
-
 	#endregion
 
 	#region Code panel and attachments
-
 	private void OnOpenCodePanelRequested(object? sender, Message message)
 	{
 		var (code, language) = ExtractCodeBlock(message.Text);
@@ -245,11 +334,9 @@ public partial class MainViewModel : ObservableObject
 			ErrorMessage = $"Ошибка сохранения: {ex.Message}";
 		}
 	}
-
 	#endregion
 
 	#region Message editing
-
 	[RelayCommand]
 	private void StartEdit(Message? message)
 	{
@@ -328,21 +415,16 @@ public partial class MainViewModel : ObservableObject
 			Role = MessageRole.User,
 			Text = editedText,
 			CreatedAt = message.CreatedAt,
-			Attachments = message.Attachments
-				.Select(attachment => new Attachment
-				{
-					FileName = attachment.FileName,
-					Content = attachment.Content,
-					SizeBytes = attachment.SizeBytes
-				})
-				.ToList()
+			Attachments = [.. message.Attachments]
 		};
 
-		if (!_chatHistoryService.TryReplaceFromMessage(
-			chat,
-			message.Id,
-			editedMessage,
-			out var error))
+		var error = await Workspace.WriteAsync(() =>
+		{
+			_chatHistoryService.TryReplaceFromMessage(chat, message.Id, editedMessage, out var failure);
+			return failure;
+		});
+
+		if (error != null)
 		{
 			ErrorMessage = error;
 
@@ -370,11 +452,9 @@ public partial class MainViewModel : ObservableObject
 			chat,
 			enableWebSearch);
 	}
-
 	#endregion
 
 	#region Sending messages
-
 	private async void OnSendRequested(object? sender, EventArgs e)
 	{
 		if (IsGenerating
@@ -399,7 +479,7 @@ public partial class MainViewModel : ObservableObject
 			promptText,
 			attachments);
 
-		if (!TryAppendUserMessage(chat, userMessage))
+		if (!await AppendUserMessageAsync(chat, userMessage))
 		{
 			return;
 		}
@@ -426,14 +506,17 @@ public partial class MainViewModel : ObservableObject
 		};
 	}
 
-	private bool TryAppendUserMessage(
+	private async Task<bool> AppendUserMessageAsync(
 		Chat chat,
 		Message message)
 	{
-		if (!_chatHistoryService.TryAppendMessage(
-			chat,
-			message,
-			out var error))
+		var error = await Workspace.WriteAsync(() =>
+		{
+			_chatHistoryService.TryAppendMessage(chat, message, out var failure);
+			return failure;
+		});
+
+		if (error != null)
 		{
 			ErrorMessage = error;
 			return false;
@@ -446,11 +529,9 @@ public partial class MainViewModel : ObservableObject
 
 		return true;
 	}
-
 	#endregion
 
 	#region Assistant generation
-
 	private async Task GenerateAssistantResponseAsync(
 		Chat chat,
 		bool enableWebSearch)
@@ -465,6 +546,7 @@ public partial class MainViewModel : ObservableObject
 			return;
 		}
 
+		Workspace.GeneratingChat = chat;
 		IsGenerating = true;
 		PromptInput.SetGenerating(true);
 
@@ -493,14 +575,14 @@ public partial class MainViewModel : ObservableObject
 				ChatFeed.Messages.Add(assistantMessage);
 			}
 
-			await _chatGenerationService.GenerateAsync(
+			await _stream.RunAsync(
 				chat,
 				conversationHistory,
 				assistantMessage,
 				enableWebSearch,
 				cancellation.Token);
 
-			CommitAssistantMessage(
+			await CommitAssistantMessageAsync(
 				chat,
 				assistantMessage,
 				reportEmptyResponse: true);
@@ -509,7 +591,7 @@ public partial class MainViewModel : ObservableObject
 		{
 			if (assistantWasAdded && assistantMessage is not null)
 			{
-				CommitAssistantMessage(
+				await CommitAssistantMessageAsync(
 					chat,
 					assistantMessage,
 					reportEmptyResponse: false);
@@ -521,7 +603,7 @@ public partial class MainViewModel : ObservableObject
 
 			if (assistantWasAdded && assistantMessage is not null)
 			{
-				CommitAssistantMessage(
+				await CommitAssistantMessageAsync(
 					chat,
 					assistantMessage,
 					reportEmptyResponse: false);
@@ -536,12 +618,13 @@ public partial class MainViewModel : ObservableObject
 
 			cancellation.Dispose();
 
+			Workspace.GeneratingChat = null;
 			IsGenerating = false;
 			PromptInput.SetGenerating(false);
 		}
 	}
 
-	private void CommitAssistantMessage(
+	private async Task CommitAssistantMessageAsync(
 		Chat chat,
 		Message assistantMessage,
 		bool reportEmptyResponse)
@@ -571,9 +654,17 @@ public partial class MainViewModel : ObservableObject
 			return;
 		}
 
-		if (!_chatHistoryService.TrySaveChat(chat, out var error))
+		var error = await Workspace.WriteAsync(() =>
 		{
-			SetChatError(chat, error ?? "Не удалось сохранить ответ.");
+			_chatHistoryService.TrySaveChat(chat, out var failure, chat.Messages.Count - 1);
+			return failure;
+		});
+
+		if (error != null)
+		{
+			SetChatError(
+				chat,
+				error ?? "Не удалось сохранить ответ.");
 		}
 	}
 
@@ -588,6 +679,5 @@ public partial class MainViewModel : ObservableObject
 	{
 		_generationCts?.Cancel();
 	}
-
 	#endregion
 }

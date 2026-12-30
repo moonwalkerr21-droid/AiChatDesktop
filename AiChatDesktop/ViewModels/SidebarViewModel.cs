@@ -1,6 +1,5 @@
-﻿using AiChatDesktop.Models;
-using AiChatDesktop.Models.Exceptions;
-using AiChatDesktop.Services.Interfaces;
+﻿using AiChatDesktop.Core.Interfaces;
+using AiChatDesktop.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
@@ -13,127 +12,201 @@ namespace AiChatDesktop.ViewModels;
 /// </summary>
 public partial class SidebarViewModel : ObservableObject
 {
-    private readonly IChatStorageService _storage;
+	#region Data
+	private readonly IChatStorageService _storage;
+	private readonly ChatWorkspace _workspace;
+	private readonly HashSet<Guid> _loaded = new();
+	private int _selectionVersion;
 
-    public ObservableCollection<Chat> Chats
-    {
-        get;
-    } = new();
+	[ObservableProperty]
+	private Chat? _selectedChat;
+	#endregion
 
-    [ObservableProperty]
-    private Chat? _selectedChat;
+	#region Properties
 
-    public event EventHandler<Chat?>? ChatSelected;
-    public event EventHandler? NewChatRequested;
-    public event EventHandler? SettingsRequested;
+	public ObservableCollection<Chat> Chats
+	{
+		get;
+	} = new();
+	#endregion
 
-    public SidebarViewModel(IChatStorageService storage)
-    {
-        _storage = storage;
-        LoadChats();
-    }
+	#region Events
+	public event EventHandler<Chat?>? ChatSelected;
+	public event EventHandler? NewChatRequested;
+	public event EventHandler? SettingsRequested;
+	#endregion
 
-    private void LoadChats()
-    {
-        try
-        {
-            foreach (var chat in _storage.GetAllChats())
-            {
-                Chats.Add(chat);
-            }
-        }
-        catch (StorageException)
-        {
-        }
-    }
+	#region .ctor
+	/// <summary>
+	/// Создаёт панель со списком заголовков чатов.
+	/// </summary>
+	public SidebarViewModel(IChatStorageService storage, ChatWorkspace workspace)
+	{
+		_storage = storage;
+		_workspace = workspace;
+	}
+	#endregion
 
-    public void AddChat(Chat chat)
-    {
-        Chats.Insert(0, chat);
-        SelectedChat = chat;
-    }
+	#region Public
+	/// <summary>
+	/// Загружает только заголовки. Содержимое открывается по требованию.
+	/// </summary>
+	public async Task InitializeAsync()
+	{
+		var headers = await Task.Run(_storage.GetAllChats);
 
-    partial void OnSelectedChatChanged(Chat? value)
-    {
-        ChatSelected?.Invoke(this, value);
-    }
+		foreach (var chat in headers)
+		{
+			Chats.Add(chat);
+		}
+	}
 
-    [RelayCommand]
-    private void CreateNewChat()
-    {
-        NewChatRequested?.Invoke(this, EventArgs.Empty);
-    }
+	/// <summary>
+	/// Выбирает только что сохранённый чат.
+	/// </summary>
+	public void AddChat(Chat chat)
+	{
+		_loaded.Add(chat.Id);
+		Chats.Insert(0, chat);
+		SelectedChat = chat;
+	}
+	#endregion
 
-    [RelayCommand]
-    private void OpenSettings()
-    {
-        SettingsRequested?.Invoke(this, EventArgs.Empty);
-    }
+	#region Private
+	partial void OnSelectedChatChanged(Chat? value)
+	{
+		_ = SelectAsync(value);
+	}
 
-    [RelayCommand]
-    private void DeleteChat(Chat? chat)
-    {
-        if (chat == null)
-        {
-            return;
-        }
+	private async Task SelectAsync(Chat? value)
+	{
+		var version = ++_selectionVersion;
 
-        try
-        {
-            _storage.DeleteChat(chat.Id);
-        }
-        catch (StorageException ex)
-        {
-            MessageBox.Show(ex.Message);
-            return;
-        }
+		if (value != null && !_loaded.Contains(value.Id))
+		{
+			ChatSelected?.Invoke(this, null);
+			try
+			{
+				var saved = await Task.Run(() => _storage.GetChat(value.Id));
 
-        Chats.Remove(chat);
-        if (SelectedChat == chat)
-        {
-            SelectedChat = Chats.FirstOrDefault();
-        }
-    }
+				if (version != _selectionVersion || !Chats.Contains(value))
+				{
+					return;
+				}
 
-    [RelayCommand]
-    private void StartRename(Chat? chat)
-    {
-        if (chat != null)
-        {
-            chat.IsEditingTitle = true;
-        }
-    }
+				if (saved == null)
+				{
+					throw new InvalidOperationException("Чат не найден.");
+				}
 
-    [RelayCommand]
-    private void SaveRename(Chat? chat)
-    {
-        if (chat == null)
-        {
-            return;
-        }
+				value.Messages = saved.Messages;
+				_loaded.Add(value.Id);
+			}
+			catch (Exception ex)
+			{
+				if (version == _selectionVersion)
+				{
+					SelectedChat = null;
+					MessageBox.Show(ex.Message, "История");
+				}
 
-        chat.IsEditingTitle = false;
-        if (string.IsNullOrWhiteSpace(chat.Title))
-        {
-            chat.Title = "Новый чат";
-        }
+				return;
+			}
+		}
 
-        try
-        {
-            _storage.SaveChat(chat);
-        }
-        catch (StorageException ex)
-        {
-            MessageBox.Show(ex.Message);
-        }
-    }
+		ChatSelected?.Invoke(this, value);
+	}
+	#endregion
 
-    [RelayCommand]
-    private void CancelRename(Chat? chat)
-    {
-        if (chat != null)
-        {
-            chat.IsEditingTitle = false;
-        }
-    }
+	#region Commands
+	[RelayCommand]
+	private void CreateNewChat()
+	{
+		NewChatRequested?.Invoke(this, EventArgs.Empty);
+	}
+
+	[RelayCommand]
+	private void OpenSettings()
+	{
+		SettingsRequested?.Invoke(this, EventArgs.Empty);
+	}
+
+	[RelayCommand]
+	private async Task DeleteChatAsync(Chat? chat)
+	{
+		if (chat == null)
+		{
+			return;
+		}
+
+		if (_workspace.GeneratingChat == chat)
+		{
+			MessageBox.Show("Сначала остановите генерацию ответа.");
+			return;
+		}
+
+		var error = await _workspace.WriteAsync(() =>
+		{
+			_storage.DeleteChat(chat.Id);
+			return null;
+		});
+
+		if (error != null)
+		{
+			MessageBox.Show(error);
+			return;
+		}
+
+		_loaded.Remove(chat.Id);
+		Chats.Remove(chat);
+		if (SelectedChat == chat)
+		{
+			SelectedChat = Chats.FirstOrDefault();
+		}
+	}
+
+	[RelayCommand]
+	private void StartRename(Chat? chat)
+	{
+		if (chat != null)
+		{
+			chat.IsEditingTitle = true;
+		}
+	}
+
+	[RelayCommand]
+	private async Task SaveRenameAsync(Chat? chat)
+	{
+		if (chat == null || !chat.IsEditingTitle)
+		{
+			return;
+		}
+
+		chat.IsEditingTitle = false;
+		if (string.IsNullOrWhiteSpace(chat.Title))
+		{
+			chat.Title = "Новый чат";
+		}
+
+		var error = await _workspace.WriteAsync(() =>
+		{
+			_storage.SaveHeader(chat);
+			return null;
+		});
+
+		if (error != null)
+		{
+			MessageBox.Show(error);
+		}
+	}
+
+	[RelayCommand]
+	private void CancelRename(Chat? chat)
+	{
+		if (chat != null)
+		{
+			chat.IsEditingTitle = false;
+		}
+	}
+	#endregion
 }
